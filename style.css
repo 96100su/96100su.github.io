@@ -1,0 +1,85 @@
+:root{color-scheme:light dark;
+--bg:light-dark(#f1f2f4,#15171d);--ink:light-dark(#1b1e26,#eceef3);--soft:light-dark(#5d6372,#a3a9b8);
+--line:light-dark(#d6d9e0,#2c303a);--pw:light-dark(#2f6fde,#6ea0ff);--pa:light-dark(#23874c,#5fcf8c);--pr:light-dark(#d93a2c,#ff7a6b);--pu:light-dark(#7444c9,#b993ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Pretendard","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+h1,h2,h3{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+:focus-visible{outline:3px solid var(--pw);outline-offset:3px;border-radius:6px}
+
+/* 상단 */
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;flex-wrap:wrap}
+.mini{font-family:"Bagel Fat One",sans-serif;font-size:20px;text-decoration:none}
+.top nav{display:flex;flex-wrap:wrap}
+.top nav a{text-decoration:none;font-size:14px;color:var(--soft);padding:12px 10px}
+.top nav a:hover{color:var(--ink)}
+
+/* 워드마크 */
+.hero .wrap{padding-block:36px 8px}
+.mark{font-family:"Bagel Fat One",sans-serif;font-weight:400;font-size:clamp(52px,16vw,180px);line-height:.9;letter-spacing:-.02em}
+
+/* 게임 */
+.shelf .wrap{padding-block:28px 64px}
+.bar{display:flex;align-items:end;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin-bottom:22px}
+.bar h2{font-size:22px;font-weight:800;display:flex;align-items:baseline;gap:8px}
+.count{font-size:15px;font-weight:600;color:var(--soft)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font:inherit;font-size:14px;min-height:40px;padding:0 15px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}
+@media(min-width:720px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:34px 20px}}
+@media(min-width:1040px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.grid li[hidden]{display:none}
+.tile{display:flex;flex-direction:column;text-decoration:none;container-type:inline-size;height:100%}
+.cover{aspect-ratio:4/5;border-radius:10px;overflow:hidden;display:flex;padding:16px;padding:10cqi;margin-bottom:12px;font-size:20px;line-height:1.15}
+.cover small{display:block;font-size:.38em;letter-spacing:.2em;opacity:.7;margin-top:.5em}
+.cover span{display:block}
+@media(prefers-reduced-motion:no-preference){.cover{transition:transform .2s ease}a.tile:hover .cover,a.tile:focus-visible .cover{transform:translateY(-4px) rotate(-.6deg)}}
+.meta{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.pf{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.pf::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pw{color:var(--pw)}.pa{color:var(--pa)}.pr{color:var(--pr)}.pu{color:var(--pu)}
+.name{font-size:16px;font-weight:700;margin-top:4px;line-height:1.35}
+.line{font-size:14px;color:var(--soft);margin-top:3px;line-height:1.5}
+a.tile:hover .name{text-decoration:underline;text-underline-offset:3px}
+
+/* 게임별 표지: 그 게임의 글꼴과 색. 글자 크기는 카드 폭에 맞춰 줄어듦 */
+.c-neon{background:#0e0a26;color:#ff6bdc;align-items:center;justify-content:center;text-align:center;font-family:"Orbitron",sans-serif;font-weight:900;font-size:13cqi;letter-spacing:.04em;text-shadow:0 0 3px #ff6bdc,0 0 14px #ff2bc2}
+.c-haesi{background:#23100e;color:#ecdcc6;align-items:center;justify-content:center;text-align:center;font-family:"Noto Serif KR",serif;font-weight:900;font-size:22cqi}
+.c-camp{background:#e5602a;color:#fff2dc;align-items:end;font-family:"Jua",sans-serif;font-size:17cqi;line-height:1.1}
+.c-vend{background:#ffd5e4;color:#c9295f;align-items:center;justify-content:center;text-align:center;font-family:"Gaegu",cursive;font-weight:700;font-size:12.5cqi;line-height:1.15}
+.c-tree{background:#24563a;color:#d6f1c4;align-items:start;font-family:"Black Han Sans",sans-serif;font-size:19cqi;line-height:1.05}
+.c-park{background:#d4eaf8;color:#2b5a8c;align-items:end;font-family:"Press Start 2P",monospace;font-size:8.5cqi;line-height:1.7}
+.c-san{background:#3a4740;color:#eef1e8;align-items:center;justify-content:center;text-align:center;font-family:"Song Myung",serif;font-size:18cqi;line-height:1.1}
+.c-dis{background:#27182f;color:#d9c6f3;align-items:center;justify-content:center;text-align:center;font-family:"Nanum Myeongjo",serif;font-weight:800;font-size:12.5cqi;letter-spacing:.12em}
+
+/* 연락처 */
+.contact{border-top:1px solid var(--line)}
+.contact .wrap{padding-block:44px 52px}
+.contact h2{font-size:15px;font-weight:700;color:var(--soft)}
+.mail{display:inline-block;margin-top:8px;font-weight:800;font-size:clamp(24px,6vw,46px);letter-spacing:-.02em;text-decoration:none;overflow-wrap:anywhere}
+.mail:hover{text-decoration:underline;text-underline-offset:6px}
+.biz{margin:8px 0 0;color:var(--soft);font-size:14px}
+
+/* 하단 */
+.foot{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+.foot .wrap{display:flex;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;padding-block:22px}
+.foot .links{display:flex;gap:16px;flex-wrap:wrap}
+.foot a{text-decoration:none}.foot a:hover{color:var(--ink)}
+
+/* 개인정보처리방침 */
+.doc{max-width:760px;margin:0 auto;padding:32px 20px 64px}
+.doc h1{font-size:clamp(28px,5vw,38px);font-weight:800;margin-bottom:6px}
+.doc h2{font-size:20px;font-weight:800;margin:2em 0 .5em}
+.doc p,.doc li{line-height:1.75}
+.doc .muted{color:var(--soft);font-size:14px}
+.doc a{color:var(--pw)}
+.doc dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}
+.doc dt{color:var(--soft)}.doc dd{margin:0;overflow-wrap:anywhere}
+.doc table{width:100%;border-collapse:collapse;font-size:14px}
+.doc th,.doc td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:start;vertical-align:top}
+.scroll{overflow-x:auto}
