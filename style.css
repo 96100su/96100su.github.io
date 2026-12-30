@@ -71,3 +71,11 @@ a.card:hover strong{text-decoration:underline;text-underline-offset:5px;text-dec
 .foot{font-size:13px;color:var(--soft)}
 .foot .wrap{display:flex;justify-content:space-between;gap:4px 20px;flex-wrap:wrap;padding-block:24px 40px}
 .in .base{margin-top:auto}
+
+/* 테스터 모집 */
+.steps{margin:36px 0 40px;padding:0;list-style:none;counter-reset:s;display:grid;gap:36px}
+.steps li{counter-increment:s;position:relative;padding-left:40px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;font-size:19px;font-weight:600;line-height:1.5;color:var(--soft)}
+.steps h2{margin:0;font-size:19px;line-height:1.5}
+.doc .go{display:inline-block;margin-top:12px;padding:10px 18px;border-radius:6px;background:var(--ink);color:#070707;font-weight:600;text-decoration:none}
+.doc .go:hover{background:#fff}
