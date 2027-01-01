@@ -245,7 +245,7 @@
     G.spawnT -= dt;
     if (G.spawnT <= 0) {
       if (freeSlot() >= 0) spawn(pickType());
-      const base = B.spawnBase * B.startSeats / S.seats;
+      const base = B.spawnBase * B.startSeats / S.seats / (1 + (B.spawnNightBoost || 0) * (S.night - 1));
       G.spawnT = base * (1 - B.spawnJitter + Math.random() * B.spawnJitter * 2);
     }
   }
@@ -416,7 +416,7 @@
     openOverlay('dawn');
     const adBtn = G.earn > 0 && !G.doubled ? `<button class="big ad" data-act="double">${esc(tr('dawn_double'))} <em>${esc(tr('ad_tag'))}</em></button>` : '';
     ui.innerHTML = `<div class="card dawn"><h2>${esc(tr('dawn_title', { n: S.night }))}</h2>
-      <div class="stats"><div><small>${esc(tr('dawn_served'))}</small><b>${G.served}</b></div><div><small>${esc(tr('dawn_lost'))}</small><b>${G.lost}</b></div><div><small>${esc(tr('dawn_earned'))}</small><b>${coinImg()}${fmt(G.earn)}</b></div></div>
+      <div class="stats"><div><small>${esc(tr('dawn_served'))}</small><b>${G.served}</b></div><div><small>${esc(tr('dawn_lost'))}</small><b>${G.lost}</b></div><div><small>${esc(tr('dawn_earned'))}</small><b>${coinImg()}${fmt(G.doubled ? G.earn * 2 : G.earn)}</b></div></div>
       ${adBtn}<button class="big go" data-act="next">${esc(tr('dawn_next'))}</button></div>`;
   }
   function nextNight() {

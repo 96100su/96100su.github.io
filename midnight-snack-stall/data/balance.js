@@ -5,9 +5,10 @@ window.BALANCE = {
   nightLength: 150,          // 하룻밤 길이(초) / seconds per night
   closingGrace: 20,          // 영업 끝난 뒤 남은 손님 기다리는 시간(초)
   startSeats: 3,
-  seatCosts: [150, 450, 1100], // 의자 4·5·6번째 값
-  spawnBase: 4.6,            // 손님 오는 간격(초), 의자 3개 기준
+  seatCosts: [120, 400, 1000], // 의자 4·5·6번째 값
+  spawnBase: 3.0,            // 손님 오는 간격(초), 의자 3개 기준
   spawnJitter: 0.35,
+  spawnNightBoost: 0.08,     // 밤이 지날수록 손님이 조금씩 더 자주 와요
   happyTipRatio: 0.5,        // 인내심이 이만큼 남으면 팁
   tipRate: 0.2,
   tipJarSeconds: 120,        // 팁 항아리 보상: 번 돈 2배 시간
@@ -33,7 +34,7 @@ window.BALANCE = {
       helperCost: 650
     },
     hotteok: {
-      unlockCost: 300, price: 15, priceInc: 6, cook: 1.2, batch: 2, flip: true,
+      unlockCost: 250, price: 15, priceInc: 6, cook: 1.2, batch: 2, flip: true,
       priceCost: 150, priceGrowth: 1.55,
       speedCost: 260, speedGrowth: 1.7, speedMult: 0.88, speedMax: 8,
       batchCost: 450, batchGrowth: 2.3, batchMax: 4,
@@ -42,9 +43,9 @@ window.BALANCE = {
   },
 
   customers: {
-    dokkaebi: { pay: 1, patience: 30, items: 1, weight: 70 },
-    egg:      { pay: 1, patience: 32, items: 2, weight: 26 },
-    gumiho:   { pay: 5, patience: 11, items: 1, weight: 6 }
+    dokkaebi: { pay: 1, patience: 18, items: 1, weight: 70 },
+    egg:      { pay: 1, patience: 22, items: 2, weight: 26 },
+    gumiho:   { pay: 5, patience: 9, items: 1, weight: 6 }
   },
 
   goals: [
