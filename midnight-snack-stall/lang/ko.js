@@ -13,7 +13,7 @@ window.LANG.ko = {
   self_tag: '셀프', self_full: '손님이 알아서 먹어요!', empty: '비었어요!',
   res_up: '업그레이드', up_hint: '코인이 모였어요! 업그레이드로 더 빨리 굽고 걸어요',
   intro3: '새 재료 치즈! 말풍선에 치즈가 있으면 떡볶이 밑 치즈 칸을 눌러요',
-  top_cheese: '치즈', top_egg: '계란', top_seed: '씨앗', bad_order: '이게 아닌데…', burnt: '탔어요!', burning: '타요!', burn_hint: '다 익은 음식을 오래 두면 타요!', top_added: '{t} 넣었어요', plain: '그냥',
+  top_cheese: '치즈', top_egg: '계란', top_seed: '씨앗', bad_order: '이게 아닌데…', burnt: '탔어요!', burning: '타요!', grab: '집어요!', coach_top1: '{t} {m} 주문! 아래 빛나는 {t} 칸을 눌러 넣어요', coach_top2: '{t} 넣고 굽는 중이에요. 다 익으면 사장님이 들어요', coach_top2b: '다 익었어요! 솥을 눌러 집어요', coach_top3: '이제 손님을 눌러 {t} {m} 건네기!', coach_top4: '잘했어요! 말풍선 그림과 똑같이 주면 돈을 더 받아요', coach_burn1: '다 익었어요! 고리가 다 줄기 전에 솥을 눌러 집어요. 늦으면 타요', coach_burn2: '좋아요! 고리가 빨개지면 서둘러요', grab_now: '지금 집어요!', burn_hint: '다 익은 음식을 오래 두면 타요!', top_added: '{t} 넣었어요', plain: '그냥',
   intro4: '새 메뉴 식혜, 그리고 3배 값을 내는 급한 구미호!',
   intro5: '새 메뉴 호떡: 중간에 한 번 더 눌러 뒤집어요!',
   intro6: '새 재료 계란! 치즈냐 계란이냐, 말풍선을 잘 봐요',

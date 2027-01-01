@@ -216,7 +216,7 @@
     }
     ctx.restore();
   };
-  ART.foodTop = function (ctx, m, tp, x, y, s) { ART.food(ctx, m, x, y, s); if (tp) ART.topping(ctx, tp, x + 17 * s, y - 14 * s, 1.1 * s); };
+  ART.foodTop = function (ctx, m, tp, x, y, s) { ART.food(ctx, m, x, y, s); if (tp) ART.topping(ctx, tp, x + 19 * s, y - 15 * s, 1.4 * s); };
   ART.food = function (ctx, kind, x, y, s) {
     ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
     if (kind === 'tteok') {
