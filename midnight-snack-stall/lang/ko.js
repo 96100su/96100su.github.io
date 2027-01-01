@@ -10,6 +10,7 @@ window.LANG.ko = {
   goal_bar: '목표',
   prep_title: '장사 준비', prep_sub: '미리 만들어 두면 장사할 때 바로 팔 수 있어요', prep_start: '장사 시작!', prep_pan: '떡볶이 한 판', prep_pan_n: '{n}그릇 준비', prep_skewer: '어묵 꼬치 끼우기', prep_skewer_n: '꼬치 {n}개', prep_dough: '호떡 반죽에 속 넣기', prep_dough_n: '반죽 {n}개', pbtn_rice: '떡 넣기', pbtn_sauce: '양념 붓기', pbtn_stir: '휘젓기', pbtn_skewer: '꼬치 끼우기', pbtn_ball: '반죽 떼기', pbtn_fill: '속 넣기', kneading: '반죽 중', dough_n: '반죽 {n}',
   perfect: '완벽!', good: '좋아요!', too_much: '너무 많아요!', more_sauce: '조금 더 부어요', pressed: '꾹!', hold_longer: '꾹 누르고 있어요', swipe_down: '위에서 아래로 쭉 내려요', swipe_up: '아래에서 위로 쓸어 올려요', skewered: '꿰기!', prep_full: '다 만들었어요! 위에서 다른 일을 골라요', pstep_rice: '그릇의 떡을 끌어다 판에 넣어요 (3번)', pstep_sauce: '양념 통을 누르고 있다가 초록 칸에서 떼요', pstep_stir: '판 위를 손가락으로 동그랗게 두 바퀴 저어요', pstep_skewer: '꼬치를 위에서 아래로 쭉 내려 어묵을 꿰요', pstep_press: '반죽을 꾹 누르고 있어요', pstep_fill: '설탕 그릇에서 반죽으로 속을 끌어 넣어요', pstep_fold: '반죽을 아래에서 위로 쓸어 오므려요',
+  torn: '찢!', swipe_side: '봉지 윗줄을 옆으로 쭉 그어요', bag_label: '떡', pstep_tear: '떡 봉지 윗줄을 옆으로 그어 뜯어요', pstep_pour: '봉지를 판 위로 끌어가 떡을 쏟아요', pstep_ladle: '국자로 양념을 퍼서 판에 넣어요 (3번)',
   intro1: '떡볶이를 굽고, 내주고, 동전을 챙겨요!',
   intro2: '새 메뉴 어묵: 손님이 알아서 집어 먹어요! 통이 비면 채워 주세요',
   self_tag: '셀프', self_full: '손님이 알아서 먹어요!', empty: '비었어요!',
