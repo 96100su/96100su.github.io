@@ -1,68 +1,53 @@
 // 숫자 표 (Balance table)
 // 코드를 건드리지 않고 여기 값만 바꿔서 게임 균형을 맞춰요.
-// Change only the values here to tune the game.
 window.BALANCE = {
-  nightLength: 150,          // 하룻밤 길이(초) / seconds per night
-  closingGrace: 20,          // 영업 끝난 뒤 남은 손님 기다리는 시간(초)
-  startSeats: 3,
-  seatCosts: [120, 400, 1000], // 의자 4·5·6번째 값
-  spawnBase: 3.0,            // 손님 오는 간격(초), 의자 3개 기준
-  spawnJitter: 0.35,
-  spawnNightBoost: 0.08,     // 밤이 지날수록 손님이 조금씩 더 자주 와요
-  happyTipRatio: 0.5,        // 인내심이 이만큼 남으면 팁
-  tipRate: 0.2,
-  tipJarSeconds: 120,        // 팁 항아리 보상: 번 돈 2배 시간
-  rushCount: 10,
-  offlineMaxSeconds: 7200,   // 안 쓰는 시간 보상 최대 2시간
-  offlineRate: 0.35,         // 알바생 효율(자리 비웠을 때)
-  helperServeDelay: 0.55,
-  helperCookDelay: 0.35,
-
-  // 주인 (직접 걸어 다니며 굽고 내주기)
-  owner: {
-    speed: 470,               // 걷는 속도 (화면 점/초)
-    speedMult: 1.12, speedMax: 6, speedCost: 50, speedGrowth: 1.8,
-    tray: 2, trayMax: 4, trayCosts: [140, 480], // 한 번에 드는 개수와 쟁반 키우기 값
-    actPause: 0.12,           // 굽기·집기·내주기 한 번에 걸리는 시간(초)
-    queueMax: 6               // 미리 눌러 둘 수 있는 일 수
-  },
-
+  // 메뉴: cook=굽는 시간(초), batch=한 번에 만드는 수, flip=중간에 뒤집기
   menus: {
-    tteok: {
-      unlockCost: 0, price: 5, priceInc: 3, cook: 1.5, batch: 1, flip: false,
-      priceCost: 15, priceGrowth: 1.55,
-      speedCost: 40, speedGrowth: 1.7, speedMult: 0.88, speedMax: 8,
-      batchCost: 90, batchGrowth: 2.3, batchMax: 4,
-      helperCost: 300
-    },
-    eomuk: {
-      unlockCost: 100, price: 8, priceInc: 4, cook: 3.0, batch: 3, flip: false,
-      priceCost: 60, priceGrowth: 1.55,
-      speedCost: 110, speedGrowth: 1.7, speedMult: 0.88, speedMax: 8,
-      batchCost: 220, batchGrowth: 2.3, batchMax: 4,
-      helperCost: 650
-    },
-    hotteok: {
-      unlockCost: 250, price: 15, priceInc: 6, cook: 1.2, batch: 2, flip: true,
-      priceCost: 150, priceGrowth: 1.55,
-      speedCost: 260, speedGrowth: 1.7, speedMult: 0.88, speedMax: 8,
-      batchCost: 450, batchGrowth: 2.3, batchMax: 4,
-      helperCost: 1200
-    }
+    tteok:   { price: 6, cook: 1.5, batch: 1, flip: false },
+    eomuk:   { price: 7, cook: 2.6, batch: 3, flip: false },
+    sikhye:  { price: 4, cook: 0.7, batch: 1, flip: false },
+    hotteok: { price: 10, cook: 1.2, batch: 2, flip: true }
   },
-
+  // 손님: pay=값 배수, patience=기다리는 시간(초), items=주문 수, eat=먹는 시간
   customers: {
-    dokkaebi: { pay: 1, patience: 18, items: 1, weight: 70 },
-    egg:      { pay: 1, patience: 22, items: 2, weight: 26 },
-    gumiho:   { pay: 5, patience: 9, items: 1, weight: 6 }
+    dokkaebi: { pay: 1, patience: 24, items: 1, eat: 2.2 },
+    egg:      { pay: 1, patience: 28, items: 2, eat: 2.6 },
+    gumiho:   { pay: 3, patience: 12, items: 1, eat: 1.6 }
+  },
+  tipPerHeart: 2,        // 하트 하나 남을 때마다 팁
+  comboWindow: 3.0,      // 이 시간 안에 다음 일을 하면 콤보
+  comboBonus: 1,         // 콤보 한 단계마다 동전 +1
+  waitSpots: 2,          // 자리가 없을 때 서서 기다리는 손님 수
+  owner: { speed: 480, tray: 2, actPause: 0.12, clearTime: 0.25, queueMax: 6 },
+  extraTime: 15,         // 광고 보고 늘리는 시간(초)
+
+  // 스테이지: time=제한 시간, seats=자리 수, count=손님 수, gap=손님 오는 간격(초),
+  // mix=손님 종류 비율, goals=별 1·2·3개 목표 동전, intro=새로 나오는 것
+  stages: [
+    { time: 60, seats: 3, menus: ['tteok'], mix: { dokkaebi: 1 }, count: 7, gap: [4.5, 6], goals: [35, 55, 80], intro: 'intro1', easy: true },
+    { time: 70, seats: 3, menus: ['tteok', 'eomuk'], mix: { dokkaebi: 3, egg: 1 }, count: 10, gap: [3.6, 5], goals: [70, 105, 140], intro: 'intro2' },
+    { time: 75, seats: 4, menus: ['tteok', 'eomuk', 'sikhye'], mix: { dokkaebi: 3, egg: 2 }, count: 13, gap: [3.2, 4.4], goals: [90, 135, 180], intro: 'intro3' },
+    { time: 80, seats: 4, menus: ['tteok', 'eomuk', 'sikhye'], mix: { dokkaebi: 4, egg: 2, gumiho: 1 }, count: 15, gap: [3, 4.2], goals: [110, 160, 210], intro: 'intro4' },
+    { time: 85, seats: 4, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 3, egg: 2, gumiho: 1 }, count: 16, gap: [3, 4], goals: [130, 190, 250], intro: 'intro5' },
+    { time: 90, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 3, egg: 3, gumiho: 1 }, count: 19, gap: [2.6, 3.6], goals: [160, 230, 300], intro: 'intro6' },
+    { time: 90, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 2, egg: 3, gumiho: 2 }, count: 20, gap: [2.5, 3.4], goals: [180, 260, 340], intro: 'intro7' },
+    { time: 100, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 3, egg: 3, gumiho: 2 }, count: 22, gap: [2.3, 3.2], goals: [190, 280, 370], intro: 'intro8' }
+  ],
+
+  // 코인 업그레이드: costs=단계별 값
+  upgrades: {
+    fast:   { costs: [60, 150, 320], mult: 0.85 },     // 모든 조리 빨리
+    more:   { costs: [120, 300], add: 1 },              // 한 번에 하나 더
+    shoes:  { costs: [50, 130, 280], mult: 1.15 },     // 사장님 빨리 걷기
+    tray:   { costs: [90, 260], add: 1 },               // 쟁반 하나 더
+    cushion:{ costs: [70, 180, 360], mult: 1.15 }      // 손님 인내심
   },
 
-  goals: [
-    { type: 'unlock', menu: 'eomuk' },
-    { type: 'unlock', menu: 'hotteok' },
-    { type: 'helper' },
-    { type: 'seats', n: 4 },
-    { type: 'night', n: 5 },
-    { type: 'bank', n: 5000 }
-  ]
+  // 별로 꾸미기: 칸마다 별 cost개로 열고, 3가지 디자인 중 골라요. 연 칸마다 팁 +bonus
+  deco: {
+    tent:    { cost: 2, bonus: 1 },
+    lantern: { cost: 3, bonus: 1 },
+    counter: { cost: 4, bonus: 1 },
+    sign:    { cost: 5, bonus: 2 }
+  }
 };

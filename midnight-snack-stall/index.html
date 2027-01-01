@@ -54,6 +54,30 @@ body{font-family:"Jua","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#f
 #ui .tog{min-height:2.1em;min-width:4.5em;border-radius:.6em;background:#5b3b4d;color:#fff6e6;padding:0 .7em}
 #ui .tog.sel{background:#ffd37a;color:#3a1a08}
 #ui .small{margin-top:.6em;background:none;color:#e6a0a0;text-decoration:underline;font-size:.8em;min-height:2em}
+#ui .stars{display:flex;justify-content:center;gap:.4em;margin:.2em 0 .5em}
+#ui .bigstar{width:3em;height:3em;opacity:.5}
+#ui .bigstar.on{opacity:1;animation:pop .45s ease-out both}
+@keyframes pop{0%{transform:scale(0) rotate(-40deg)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+#ui .row2{display:flex;gap:.5em}
+#ui .row2 .big{flex:1}
+#ui .big.mid{background:#5b3b4d;color:#fff6e6}
+#ui .big.shopb{background:#c8322c;color:#fff6e6}
+#ui .tabs{display:flex;gap:.35em;margin:.2em 0 .5em}
+#ui .tab{flex:1;min-height:2.2em;border-radius:.6em;background:#3b2740;color:#e6cfd6;font-size:.95em}
+#ui .tab.sel{background:#ffd37a;color:#3a1a08}
+#ui .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5em;overflow-y:auto;flex:1;min-height:0;padding:.2em}
+#ui .stg{min-height:4.2em;border-radius:.8em;background:#ff9a3c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2em}
+#ui .stg b{font-weight:400;font-size:1.4em}
+#ui .stg span{display:flex;gap:.1em}
+#ui .stg.lock{background:#3b2740;opacity:.55}
+#ui .sec small{margin-left:auto;font-size:.72em;color:#7fe0a0}
+#ui .decos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4em;margin:.2em 0 .4em}
+#ui .dp{width:100%;border-radius:.5em;display:block}
+#ui .dp.dim{opacity:.35;filter:grayscale(.6)}
+#ui .dpb{background:#3b2740;border-radius:.6em;padding:.25em;color:#fff6e6;border:.15em solid transparent}
+#ui .dpb small{display:block;font-size:.7em;margin-top:.15em}
+#ui .dpb.sel{border-color:#ffd37a;background:#5b3b4d}
+#ui .buy.wide{width:100%;margin-bottom:.4em}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -61,12 +85,12 @@ body{font-family:"Jua","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#f
 <div id="loading">Midnight Snack Stall</div>
 <canvas id="game"></canvas>
 <div id="ui"></div>
-<script src="data/balance.js?v=3"></script>
-<script src="lang/en.js?v=3"></script>
-<script src="lang/ko.js?v=3"></script>
-<script src="js/sdk.js?v=3"></script>
-<script src="js/audio.js?v=3"></script>
-<script src="js/art.js?v=3"></script>
-<script src="js/game.js?v=3"></script>
+<script src="data/balance.js?v=4"></script>
+<script src="lang/en.js?v=4"></script>
+<script src="lang/ko.js?v=4"></script>
+<script src="js/sdk.js?v=4"></script>
+<script src="js/audio.js?v=4"></script>
+<script src="js/art.js?v=4"></script>
+<script src="js/game.js?v=4"></script>
 </body>
 </html>

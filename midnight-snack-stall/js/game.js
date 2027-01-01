@@ -1,9 +1,10 @@
-// 야시장 포장마차 (Midnight Snack Stall) - 게임 본체
+// 야시장 포장마차 (Midnight Snack Stall) - 스테이지 방식 게임 본체
 (function () {
   'use strict';
   const B = window.BALANCE, ART = window.ART, SFX = window.SFX, SDK = window.SDK;
-  const MENUS = ['tteok', 'eomuk', 'hotteok'];
-  const SAVE_KEY = 'mss_save_v1';
+  const ALL = ['tteok', 'eomuk', 'sikhye', 'hotteok'];
+  const SLOTS = ['tent', 'lantern', 'counter', 'sign'];
+  const SAVE_KEY = 'mss_save_v2';
   const FONT = '"Jua", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
 
   // ---------- 글자 ----------
@@ -15,34 +16,37 @@
   }
   function setLang(l) { lang = window.LANG[l] ? l : 'en'; T = window.LANG[lang]; document.documentElement.lang = lang; document.title = tr('title'); }
   const mName = m => tr('menu_' + m);
-  function fmt(n) {
-    n = Math.floor(n);
-    if (n < 100000) return n.toLocaleString('en-US');
-    if (n < 1e6) return (n / 1000).toFixed(n < 1e5 ? 1 : 0) + 'K';
-    return (n / 1e6).toFixed(1) + 'M';
-  }
+  const fmt = n => Math.floor(n).toLocaleString('en-US');
 
-  // ---------- 저장되는 상태 ----------
+  // ---------- 저장 ----------
   function freshSave() {
-    const menus = {};
-    MENUS.forEach(m => { menus[m] = { u: B.menus[m].unlockCost === 0 ? 1 : 0, p: 1, s: 1, b: 1, h: 0 }; });
-    return { v: 1, coins: 0, night: 1, seats: B.startSeats, menus, owner: { s: 1, t: 1 }, tut: 0, goal: 0, muted: false, lang: null, last: Date.now(), served: 0 };
+    return { v: 2, coins: 0, best: [], unlocked: 0, deco: { tent: -1, lantern: -1, counter: -1, sign: -1 },
+      up: { fast: 0, more: 0, shoes: 0, tray: 0, cushion: 0 }, tut: 0, muted: false, lang: null };
   }
   let S = freshSave();
+  function save() { SDK.save(SAVE_KEY, JSON.stringify(S)); }
+  function load() {
+    const raw = SDK.load(SAVE_KEY); if (!raw) return;
+    try {
+      const d = JSON.parse(raw), f = freshSave();
+      S = Object.assign(f, d);
+      S.deco = Object.assign(f.deco, d.deco || {}); S.up = Object.assign(f.up, d.up || {});
+      if (!Array.isArray(S.best)) S.best = [];
+    } catch (e) {}
+  }
+  const starsTotal = () => S.best.reduce((a, b) => a + (b || 0), 0);
+  const starsSpent = () => SLOTS.reduce((a, k) => a + (S.deco[k] >= 0 ? B.deco[k].cost : 0), 0);
+  const starsFree = () => starsTotal() - starsSpent();
+  const decoBonus = () => SLOTS.reduce((a, k) => a + (S.deco[k] >= 0 ? B.deco[k].bonus : 0), 0);
 
-  // ---------- 숫자 계산 ----------
-  const M = m => B.menus[m];
-  const price = m => M(m).price + M(m).priceInc * (S.menus[m].p - 1);
-  const cookTime = m => M(m).cook * Math.pow(M(m).speedMult, S.menus[m].s - 1);
-  const batch = m => M(m).batch + (S.menus[m].b - 1);
-  const costP = m => Math.round(M(m).priceCost * Math.pow(M(m).priceGrowth, S.menus[m].p - 1));
-  const costS = m => Math.round(M(m).speedCost * Math.pow(M(m).speedGrowth, S.menus[m].s - 1));
-  const costB = m => Math.round(M(m).batchCost * Math.pow(M(m).batchGrowth, S.menus[m].b - 1));
-  const seatCost = () => B.seatCosts[S.seats - B.startSeats];
-  const ownerSpeed = () => B.owner.speed * Math.pow(B.owner.speedMult, S.owner.s - 1);
-  const trayCap = () => B.owner.tray + (S.owner.t - 1);
-  const costWalk = () => Math.round(B.owner.speedCost * Math.pow(B.owner.speedGrowth, S.owner.s - 1));
-  const costTray = () => B.owner.trayCosts[S.owner.t - 1];
+  // ---------- 숫자 ----------
+  const U = B.upgrades;
+  const cookTime = m => B.menus[m].cook * Math.pow(U.fast.mult, S.up.fast);
+  const batch = m => B.menus[m].batch + S.up.more * U.more.add;
+  const ownerSpeed = () => B.owner.speed * Math.pow(U.shoes.mult, S.up.shoes) * (W / 1280); // 화면 폭에 맞춰 걸리는 시간은 같게
+  const trayCap = () => B.owner.tray + S.up.tray * U.tray.add;
+  const patMult = () => Math.pow(U.cushion.mult, S.up.cushion);
+  const upCost = k => U[k].costs[S.up[k]];
 
   // ---------- 화면 ----------
   const cv = document.getElementById('game'), ctx = cv.getContext('2d');
@@ -51,28 +55,32 @@
   let L = {}, bg = null;
 
   function layout() {
+    const cfg = G.cfg || B.stages[0];
+    const menus = cfg.menus, nS = menus.length, nSeat = cfg.seats;
     if (!portrait) {
-      const dx = (W - 1280) / 2;
-      L = { top: 66, canopyY: 92, groundY: 330, counterY: 445, sY: 543, sW: 250, sH: 124,
-        stations: [330 + dx, 640 + dx, 950 + dx],
-        slots: [552, 728, 376, 904, 200, 1080].map(x => ({ x: x + dx, y: 452, s: 1.12 })),
-        ownerY: 548, rec: { x: 600 + dx, y: 675, w: 500, h: 72 }, shop: { x: W - 170, y: 675, w: 250, h: 72 },
-        jar: { x: 95, y: 705 }, rush: { x: W / 2, y: 215, w: 330, h: 66 }, goal: { x: 14, y: 100, w: 470 } };
+      const sW = nS >= 4 ? 210 : 240, step = Math.min(290, (W - 200) / nS);
+      L = { top: 66, canopyY: 92, groundY: 330, counterY: 445, sY: 555, sW, sH: 118, ownerY: 560,
+        goalBar: { x: W / 2 - 260, y: 672, w: 520 } };
+      L.stations = menus.map((m, i) => W / 2 + (i - (nS - 1) / 2) * step);
+      const x0 = 190, x1 = W - 270, seatStep = nSeat > 1 ? (x1 - x0) / (nSeat - 1) : 0;
+      L.seats = Array.from({ length: nSeat }, (_, i) => ({ x: nSeat > 1 ? x0 + i * seatStep : W / 2, y: 452, s: 1.08 }));
+      L.line = [{ x: W - 130, y: 420, s: 0.9 }, { x: W - 50, y: 410, s: 0.86 }];
     } else {
-      const e = H - 1280, d = e * 0.75; // 남는 높이는 주로 하늘과 골목에
-      L = { top: 84, canopyY: 108, groundY: 430 + e * 0.4, counterY: 660 + d, sY: 800 + d, sW: 220, sH: 140,
-        stations: [125, 360, 595],
-        slots: [{ x: 360, y: 676 + d, s: 1.15 }, { x: 140, y: 676 + d, s: 1.15 }, { x: 580, y: 676 + d, s: 1.15 },
-          { x: 250, y: 520 + d, s: 0.92 }, { x: 470, y: 520 + d, s: 0.92 }, { x: 650, y: 520 + d, s: 0.92 }],
-        ownerY: 800 + d, rec: { x: 360, y: 1010 + d, w: 670, h: 100 }, shop: { x: 300, y: 1140 + d, w: 440, h: 88 },
-        jar: { x: 630, y: 1215 + d }, rush: { x: 360, y: 300 + e * 0.3, w: 380, h: 76 }, goal: { x: 14, y: 118, w: 692 } };
+      const e = H - 1280, d = e * 0.75;
+      const sW = nS >= 4 ? 158 : 200, step = (W - 40) / nS;
+      L = { top: 84, canopyY: 108, groundY: 430 + e * 0.4, counterY: 660 + d, sY: 800 + d, sW, sH: nS >= 4 ? 118 : 132, ownerY: 805 + d,
+        goalBar: { x: 110, y: 985 + d, w: 560 } };
+      L.stations = menus.map((m, i) => 20 + step * (i + 0.5));
+      const front = [{ x: 140, y: 676 + d, s: 1.1 }, { x: 360, y: 676 + d, s: 1.1 }, { x: 580, y: 676 + d, s: 1.1 }];
+      const back = [{ x: 250, y: 540 + d, s: 0.9 }, { x: 470, y: 540 + d, s: 0.9 }];
+      L.seats = front.concat(back).slice(0, nSeat);
+      L.line = [{ x: 630, y: 470 + d, s: 0.78 }, { x: 90, y: 470 + d, s: 0.78 }];
     }
   }
 
   function resize() {
     const cw = window.innerWidth, ch = window.innerHeight;
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    const wasPortrait = portrait;
     portrait = ch > cw * 1.05;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     if (portrait) { W = 720; H = Math.round(clamp(720 * ch / cw, 1120, 1600)); }
@@ -85,115 +93,172 @@
     Object.assign(ui.style, { left: offX + 'px', top: offY + 'px', width: W * scale + 'px', height: H * scale + 'px' });
     ui.style.setProperty('--s', scale * (portrait ? 1.35 : 1));
     layout();
-    bg = ART.buildBackground(W, H, L);
-    G.owner.x = Math.max(60, Math.min(W - 60, G.owner.x || W / 2));
-    if (G.customers) G.customers.forEach(c => { const sl = L.slots[c.slot]; if (sl && c.state === 'wait') { c.x = sl.x; c.y = sl.y; } });
-    if (wasPortrait !== portrait && G.overlay === 'shop') renderShop();
+    bg = ART.buildBackground(W, H, L, S.deco);
+    G.customers.forEach(c => { const p = spotOf(c); if (p && c.state !== 'in' && c.state !== 'out') { c.x = p.x; c.y = p.y; } });
+    G.owner.x = Math.max(60, Math.min(W - 60, G.owner.x));
   }
 
-  // ---------- 실행 중 상태 ----------
+  // ---------- 한 판 상태 ----------
   const G = {
-    t: 0, nightT: 0, closeT: 0, phase: 'night', customers: [], spawnT: 0.8, st: {}, fx: [], flyers: [], coinsFly: [],
-    earn: 0, served: 0, lost: 0, boostT: 0, rushLeft: 0, rushT: 0, overlay: null, adPause: false,
-    owner: { x: 640, queue: [], cur: null, carry: [], busyT: 0, walking: false, dir: 1, face: 'down', faceT: 0 }, keys: { l: false, r: false },
-    tutT: 0, gumihoForced: false, toast: null, hudPulse: 0, shake: {}, hits: [], nextId: 1, goalPop: 0, flipHinted: false, doubled: false
+    t: 0, stageIdx: 0, cfg: null, mode: 'play', timeLeft: 60, spawned: 0, spawnT: 0.8, customers: [], seats: [], st: {},
+    owner: { x: 300, queue: [], cur: null, carry: [], busyT: 0, walking: false, dir: 1, face: 'down', faceT: 0 },
+    keys: { l: false, r: false }, fx: [], flyers: [], coinsFly: [], earned: 0, served: 0, lost: 0, combo: 0, lastAct: -9,
+    introT: 0, endT: 0, endMsg: '', overlay: null, adPause: false, paused: false, hits: [], nextId: 1, shake: {}, hudPulse: 0,
+    toast: null, usedTouch: false, doubled: false, flipHinted: false
   };
-  function resetStations() { MENUS.forEach(m => { G.st[m] = { stock: 0, cook: -1, phase: 0, flipNeed: false, helperT: 0, serveT: 0 }; }); }
-  resetStations();
+
+  function startStage(i) {
+    G.stageIdx = i; G.cfg = B.stages[i];
+    G.timeLeft = G.cfg.time; G.spawned = 0; G.spawnT = 0.8; G.customers = []; G.fx = []; G.flyers = []; G.coinsFly = [];
+    G.earned = 0; G.served = 0; G.lost = 0; G.combo = 0; G.lastAct = -9; G.introT = 3.2; G.endT = 0; G.endMsg = ''; G.mode = 'play'; G.doubled = false;
+    G.seats = Array.from({ length: G.cfg.seats }, () => ({ c: null, dirty: 0 }));
+    G.st = {}; G.cfg.menus.forEach(m => { G.st[m] = { stock: 0, cook: -1, phase: 0, flipNeed: false }; });
+    Object.assign(G.owner, { queue: [], cur: null, carry: [], busyT: 0, walking: false, face: 'down' });
+    closeOverlay();
+    layout(); bg = ART.buildBackground(W, H, L, S.deco);
+    G.owner.x = L.stations[0];
+    SDK.gameplayStart();
+  }
 
   // ---------- 손님 ----------
-  function freeSlot() {
-    for (let i = 0; i < S.seats; i++) if (!G.customers.some(c => c.slot === i && c.state !== 'out')) return i;
-    return -1;
-  }
-  function unlockedMenus() { return MENUS.filter(m => S.menus[m].u); }
+  function spotOf(c) { return c.seat != null ? L.seats[c.seat] : L.line[c.line]; }
+  function freeSeat() { for (let i = 0; i < G.seats.length; i++) if (!G.seats[i].c && !G.seats[i].dirty) return i; return -1; }
+  function freeLine() { for (let i = 0; i < B.waitSpots; i++) if (!G.customers.some(c => c.line === i && c.seat == null && c.state !== 'out')) return i; return -1; }
   function pickType() {
-    if (S.tut < 4) return 'dokkaebi';
-    const pool = [['dokkaebi', B.customers.dokkaebi.weight], ['egg', B.customers.egg.weight]];
-    if (!G.customers.some(c => c.type === 'gumiho' && c.state !== 'out')) pool.push(['gumiho', B.customers.gumiho.weight]);
-    let sum = pool.reduce((a, p) => a + p[1], 0), r = Math.random() * sum;
-    for (const p of pool) { if ((r -= p[1]) < 0) return p[0]; }
+    const mix = G.cfg.mix; let sum = 0; for (const k in mix) sum += mix[k];
+    let r = Math.random() * sum; for (const k in mix) { if ((r -= mix[k]) < 0) return k; }
     return 'dokkaebi';
   }
-  function spawn(type, rush) {
-    const slot = freeSlot(); if (slot < 0) return false;
-    const def = B.customers[type], menus = S.tut < 4 ? ['tteok'] : unlockedMenus();
+  function spawn() {
+    let seat = freeSeat(), line = -1;
+    if (seat < 0) { line = freeLine(); if (line < 0) return false; }
+    const type = G.spawned === 0 ? 'dokkaebi' : pickType(), def = B.customers[type], menus = G.cfg.menus;
     const items = [];
-    for (let i = 0; i < def.items; i++) items.push({ m: menus[Math.floor(Math.random() * menus.length)], sent: false, done: false });
-    const sl = L.slots[slot];
-    const pat = def.patience * (rush ? 1.4 : 1);
-    G.customers.push({ id: G.nextId++, type, slot, x: W + 70 + Math.random() * 40, y: sl.y, state: 'in', items,
-      pat, maxPat: pat, mood: 'base', held: false, leaveT: 0, pay: def.pay, bobP: Math.random() * 6 });
+    for (let i = 0; i < def.items; i++) items.push({ m: G.spawned === 0 ? menus[0] : menus[Math.floor(Math.random() * menus.length)], sent: false, done: false });
+    const pat = def.patience * patMult() * (G.cfg.easy ? 1.5 : 1);
+    const c = { id: G.nextId++, type, seat: seat >= 0 ? seat : null, line: seat >= 0 ? null : line, x: W + 70, y: 0, state: 'in', items,
+      pat, maxPat: pat, mood: 'base', pay: def.pay, eatT: 0, bobP: Math.random() * 6, hearts: 3 };
+    if (seat >= 0) G.seats[seat].c = c;
+    c.y = spotOf(c).y;
+    G.customers.push(c); G.spawned++;
     return true;
   }
-  function custNeeds(c, m) { return c.state === 'wait' && c.items.some(it => it.m === m && !it.sent); }
-  function anyoneWants(m) { return G.customers.some(c => custNeeds(c, m)); }
+  const needs = (c, m) => c.state === 'wait' && c.items.some(it => it.m === m && !it.sent);
+
+  function updateCustomers(dt) {
+    // 줄 선 손님이 빈자리로
+    for (const c of G.customers) {
+      if (c.seat == null && (c.state === 'line' || c.state === 'in') && c.state !== 'out') {
+        const s = freeSeat(); if (s >= 0) { c.seat = s; c.line = null; G.seats[s].c = c; c.state = 'in'; }
+      }
+    }
+    for (const c of G.customers) {
+      const p = spotOf(c);
+      if (c.state === 'in') {
+        c.y += (p.y - c.y) * Math.min(1, dt * 8);
+        const dx = p.x - c.x, step = 340 * dt;
+        if (Math.abs(dx) <= step) { c.x = p.x; c.y = p.y; c.state = c.seat != null ? 'wait' : 'line'; } else c.x += Math.sign(dx) * step;
+      } else if (c.state === 'wait' || c.state === 'line') {
+        const rate = c.state === 'line' ? 0.6 : (S.tut === 0 && G.stageIdx === 0 ? 0.35 : 1);
+        c.pat = Math.max(0, c.pat - dt * rate);
+        const r = c.pat / c.maxPat;
+        c.hearts = Math.ceil(r * 3);
+        c.mood = r < 0.3 ? 'angry' : 'base';
+        if (c.pat <= 0 && !c.items.some(it => it.sent && !it.done)) leave(c, true);
+        else if (c.state === 'wait' && c.items.every(it => it.done)) { c.state = 'eat'; c.eatT = B.customers[c.type].eat; c.mood = 'happy'; SFX.happy(); }
+      } else if (c.state === 'eat') {
+        c.eatT -= dt;
+        if (c.eatT <= 0) {
+          let amount = 0; c.items.forEach(it => { amount += B.menus[it.m].price; });
+          amount = amount * c.pay + c.hearts * B.tipPerHeart + decoBonus();
+          G.seats[c.seat].dirty = amount; G.seats[c.seat].c = null;
+          c.state = 'out'; G.served++;
+        }
+      } else if (c.state === 'out') {
+        c.x += (c.angry ? 1 : -1) * 380 * dt;
+      }
+    }
+    G.customers = G.customers.filter(c => !(c.state === 'out' && (c.x < -140 || c.x > W + 140)));
+  }
+  function leave(c, angry) {
+    if (c.seat != null) G.seats[c.seat].c = null;
+    c.state = 'out'; c.mood = 'angry'; c.angry = angry; c.seat = null; c.line = null;
+    G.lost++; SFX.angry(); G.combo = 0;
+  }
+
+  function updateSpawns(dt) {
+    if (G.mode !== 'play' || G.spawned >= G.cfg.count) return;
+    G.spawnT -= dt;
+    if (G.spawnT <= 0) {
+      if (spawn()) { const [a, b] = G.cfg.gap; G.spawnT = a + Math.random() * (b - a); if (S.tut === 0 && G.stageIdx === 0 && G.spawned < 3) G.spawnT += 3; }
+      else G.spawnT = 0.5;
+    }
+  }
 
   // ---------- 조리 ----------
-  function startCook(m) {
-    const st = G.st[m]; if (st.cook >= 0 || st.stock > 0) return false;
-    st.cook = 0; st.phase = 0; st.flipNeed = false; SFX.sizzle(); return true;
-  }
-  function serve(m, fromHelper) {
-    const st = G.st[m]; if (st.stock <= 0) return false;
-    let best = null, bestR = 9;
-    for (const c of G.customers) if (custNeeds(c, m)) { const r = c.pat / c.maxPat; if (r < bestR) { bestR = r; best = c; } }
-    if (!best) return false;
-    const it = best.items.find(i => i.m === m && !i.sent); it.sent = true;
-    st.stock--;
-    const x0 = L.stations[MENUS.indexOf(m)], y0 = L.sY - 20;
-    G.flyers.push({ m, x0, y0, x1: best.x, y1: best.y - 170 * L.slots[best.slot].s, t: 0, dur: 0.32, c: best, it });
-    SFX.serve();
-    return true;
-  }
-  function tapStation(m) {
-    const st = G.st[m];
-    if (!S.menus[m].u) {
-      const cost = M(m).unlockCost;
-      if (S.coins >= cost) { S.coins -= cost; S.menus[m].u = 1; SFX.buy(); floatText(L.stations[MENUS.indexOf(m)], L.sY - 60, mName(m) + '!', '#ffe27a'); save(); }
-      else { SFX.nope(); G.shake[m] = 0.3; }
-      return;
+  function startCook(m) { const st = G.st[m]; if (st.cook >= 0 || st.stock > 0) return; st.cook = 0; st.phase = 0; st.flipNeed = false; SFX.sizzle(); }
+  function updateStations(dt) {
+    for (const m of G.cfg.menus) {
+      const st = G.st[m];
+      if (st.cook >= 0 && !st.flipNeed) {
+        st.cook += dt;
+        if (st.cook >= cookTime(m)) {
+          if (B.menus[m].flip && st.phase === 0) { st.flipNeed = true; st.cook = cookTime(m); }
+          else { st.cook = -1; st.phase = 0; st.stock = batch(m); SFX.ding(); }
+        }
+      }
     }
-    enqueue({ k: 'st', m });
   }
 
-  // ---------- 주인 ----------
-  function enqueue(a) {
-    const o = G.owner;
-    if (o.queue.length >= B.owner.queueMax) { SFX.nope(); return; }
-    o.queue.push(a); SFX.tap();
-  }
-  function dropCarry() {
-    const o = G.owner; if (!o.carry.length) return;
-    o.carry.length = 0; SFX.flip(); floatText(o.x, L.ownerY - 160, '×', '#ff8a7a');
-  }
-  function tapCustomer(c) { enqueue({ k: 'cu', id: c.id }); }
-  // 조리대에서 하는 일: 뒤집기 > 집기 > 굽기 시작. 'wait'이면 그 자리에서 기다림
+  // ---------- 사장님 ----------
+  function enqueue(a) { const o = G.owner; if (o.queue.length >= B.owner.queueMax) { SFX.nope(); return; } o.queue.push(a); SFX.tap(); }
+  function dropCarry() { const o = G.owner; if (!o.carry.length) return; o.carry.length = 0; SFX.flip(); floatText(o.x, L.ownerY - 170, '×', '#ff8a7a'); }
   function stationAct(m, canWait) {
     const st = G.st[m], o = G.owner;
     if (st.flipNeed) { st.flipNeed = false; st.phase = 1; st.cook = 0; SFX.flip(); G.flipHinted = true; return canWait ? 'wait' : 'done'; }
     if (st.stock > 0) {
       const free = trayCap() - o.carry.length;
-      if (free <= 0) { floatText(o.x, L.ownerY - 150, tr('full'), '#ffb03c'); SFX.nope(); return 'done'; }
+      if (free <= 0) { floatText(o.x, L.ownerY - 170, tr('full'), '#ffb03c'); SFX.nope(); return 'done'; }
       const n = Math.min(free, st.stock);
       for (let i = 0; i < n; i++) o.carry.push(m);
-      st.stock -= n; SFX.serve();
-      return 'done';
+      st.stock -= n; SFX.serve(); return 'done';
     }
     if (st.cook < 0) { startCook(m); return canWait ? 'wait' : 'done'; }
     return canWait ? 'wait' : 'done';
   }
-  function deliverTo(c) {
-    const o = G.owner; let n = 0;
-    for (let i = o.carry.length - 1; i >= 0; i--) {
-      const m = o.carry[i];
-      const it = c.items.find(x => x.m === m && !x.sent);
-      if (!it) continue;
-      it.sent = true; o.carry.splice(i, 1); n++;
-      G.flyers.push({ m, x0: o.x, y0: L.ownerY - 185, x1: c.x, y1: c.y - 170 * L.slots[c.slot].s, t: -n * 0.06, dur: 0.22, c, it });
+  function comboHit(x, y) {
+    if (G.t - G.lastAct <= B.comboWindow) G.combo++; else G.combo = 1;
+    G.lastAct = G.t;
+    if (G.combo >= 2) {
+      const bonus = (G.combo - 1) * B.comboBonus;
+      G.earned += bonus; floatText(x, y - 40, tr('combo', { n: G.combo }) + '  +' + bonus, '#7fe0ff');
     }
-    if (n) { SFX.serve(); o.face = 'up'; o.faceT = 0.45; } else { SFX.nope(); floatText(c.x, c.y - 60, '?', '#fff6e6'); }
-    return n;
+  }
+  function seatAct(i) {
+    const seat = G.seats[i], o = G.owner, p = L.seats[i];
+    if (seat.dirty) {
+      const amount = seat.dirty; seat.dirty = 0;
+      G.earned += amount; SFX.coin();
+      floatText(p.x, p.y - 80, '+' + fmt(amount), '#ffe27a');
+      const n = Math.min(7, 3 + Math.floor(amount / 10));
+      for (let k = 0; k < n; k++) G.coinsFly.push({ x0: p.x + (Math.random() - 0.5) * 40, y0: p.y - 10, t: -k * 0.05, dur: 0.55 });
+      comboHit(p.x, p.y - 80);
+      if (S.tut === 0) { S.tut = 1; save(); }
+      return true;
+    }
+    const c = seat.c;
+    if (c && c.state === 'wait') {
+      let n = 0;
+      for (let k = o.carry.length - 1; k >= 0; k--) {
+        const m = o.carry[k], it = c.items.find(x => x.m === m && !x.sent);
+        if (!it) continue;
+        it.sent = true; o.carry.splice(k, 1); n++;
+        G.flyers.push({ m, x0: o.x, y0: L.ownerY - 185, c, it, t: -n * 0.06, dur: 0.22 });
+      }
+      if (n) { SFX.serve(); o.face = 'up'; o.faceT = 0.45; comboHit(c.x, c.y - 150); return true; }
+    }
+    SFX.nope();
+    return false;
   }
   function updateOwner(dt) {
     const o = G.owner, sp = ownerSpeed();
@@ -202,347 +267,188 @@
     if (man) { o.queue.length = 0; o.cur = null; o.busyT = 0; o.x = Math.max(50, Math.min(W - 50, o.x + man * sp * dt)); o.dir = man; o.walking = true; return; }
     if (o.busyT > 0) { o.busyT -= dt; o.walking = false; return; }
     if (!o.cur) { o.cur = o.queue.shift() || null; if (!o.cur) { o.walking = false; return; } }
-    const a = o.cur; let tx, c = null;
-    if (a.k === 'st') tx = L.stations[MENUS.indexOf(a.m)];
-    else { c = G.customers.find(x => x.id === a.id && x.state === 'wait'); if (!c) { o.cur = null; return; } tx = c.x; }
+    const a = o.cur;
+    const tx = a.k === 'st' ? L.stations[G.cfg.menus.indexOf(a.m)] : L.seats[a.i].x;
     const dx = tx - o.x, step = sp * dt;
     if (Math.abs(dx) > step) { o.x += Math.sign(dx) * step; o.dir = Math.sign(dx); o.walking = true; return; }
     o.x = tx; o.walking = false;
     if (a.k === 'st') {
       const r = stationAct(a.m, o.queue.length === 0);
-      if (r === 'wait' && o.queue.length === 0) return; // 다 될 때까지 기다렸다가 집어요
+      if (r === 'wait' && o.queue.length === 0) return;
       o.cur = null; o.busyT = B.owner.actPause;
-    } else { deliverTo(c); o.cur = null; o.busyT = B.owner.actPause; }
+    } else {
+      const wasDirty = G.seats[a.i].dirty > 0;
+      seatAct(a.i); o.cur = null; o.busyT = wasDirty ? B.owner.clearTime : B.owner.actPause;
+    }
   }
-  // 키보드: 지금 선 자리에서 일하기
   function interact() {
     const o = G.owner; o.queue.length = 0; o.cur = null;
-    let best = null, bd = 80;
-    for (const c of G.customers) if (c.state === 'wait' && o.carry.some(m => custNeeds(c, m))) { const d = Math.abs(c.x - o.x); if (d < bd) { bd = d; best = c; } }
-    if (best) { deliverTo(best); o.busyT = B.owner.actPause; return; }
-    let si = -1; bd = L.sW * 0.55;
+    let bi = -1, bd = 90;
+    L.seats.forEach((p, i) => {
+      const seat = G.seats[i], d = Math.abs(p.x - o.x);
+      const useful = seat.dirty || (seat.c && seat.c.state === 'wait' && o.carry.some(m => needs(seat.c, m)));
+      if (useful && d < bd) { bd = d; bi = i; }
+    });
+    if (bi >= 0) { seatAct(bi); o.busyT = B.owner.actPause; return; }
+    let si = -1; bd = L.sW * 0.6;
     L.stations.forEach((x, i) => { const d = Math.abs(x - o.x); if (d < bd) { bd = d; si = i; } });
     if (si < 0) { SFX.nope(); return; }
-    const m = MENUS[si];
-    if (!S.menus[m].u) { tapStation(m); return; }
-    stationAct(m, false); o.busyT = B.owner.actPause;
+    stationAct(G.cfg.menus[si], false); o.busyT = B.owner.actPause;
   }
 
-  function updateStations(dt) {
-    for (const m of MENUS) {
-      if (!S.menus[m].u) continue;
-      const st = G.st[m], mm = M(m);
-      if (st.cook >= 0 && !st.flipNeed) {
-        st.cook += dt;
-        if (st.cook >= cookTime(m)) {
-          if (mm.flip && st.phase === 0) { st.flipNeed = true; st.cook = cookTime(m); }
-          else { st.cook = -1; st.phase = 0; st.stock = batch(m); SFX.ding(); }
-        }
+  // ---------- 판 끝 ----------
+  function starsFor(coins) { const g = G.cfg.goals; return coins >= g[2] ? 3 : coins >= g[1] ? 2 : coins >= g[0] ? 1 : 0; }
+  function updateStage(dt) {
+    if (G.mode === 'play') {
+      if (G.introT > 0) G.introT -= dt;
+      G.timeLeft -= dt;
+      const allDone = G.spawned >= G.cfg.count && !G.customers.some(c => c.state !== 'out') && !G.seats.some(s => s.dirty);
+      if (G.timeLeft <= 0 || allDone) {
+        G.timeLeft = Math.max(0, G.timeLeft);
+        // 남은 자리 동전은 챙겨 줘요
+        G.seats.forEach(s => { if (s.dirty) { G.earned += s.dirty; s.dirty = 0; } });
+        G.customers.forEach(c => { if (c.state !== 'out') { c.state = 'out'; c.angry = false; if (c.seat != null) G.seats[c.seat].c = null; } });
+        G.endMsg = allDone ? tr('all_done') : tr('time_up');
+        if (allDone) { const bonus = Math.floor(G.timeLeft); if (bonus > 0) { G.earned += bonus; floatText(W / 2, H * 0.35, '+' + bonus, '#ffe27a'); } }
+        G.mode = 'end'; G.endT = 1.6; SFX.bell(); SDK.gameplayStop();
       }
-      if (S.menus[m].h) { // 알바생
-        if (st.flipNeed) { st.helperT += dt; if (st.helperT > B.helperCookDelay) { st.helperT = 0; st.flipNeed = false; st.phase = 1; st.cook = 0; SFX.flip(); } }
-        else if (st.cook < 0 && st.stock === 0) { st.helperT += dt; if (st.helperT > B.helperCookDelay) { st.helperT = 0; startCook(m); } }
-        if (st.stock > 0) { st.serveT += dt; if (st.serveT > B.helperServeDelay) { st.serveT = 0; serve(m, true); } }
-      }
+    } else if (G.mode === 'end') {
+      G.endT -= dt;
+      if (G.endT <= 0) { G.mode = 'result'; finishStage(); }
     }
   }
-
-  // ---------- 손님 움직임 ----------
-  function pay(c) {
-    let amount = 0; c.items.forEach(it => { amount += price(it.m); });
-    amount *= c.pay;
-    const ratio = c.pat / c.maxPat;
-    const tip = ratio >= B.happyTipRatio ? Math.max(1, Math.ceil(amount * B.tipRate)) : 0;
-    let total = amount + tip; if (G.boostT > 0) total *= 2;
-    S.coins += total; G.earn += total; G.served++; S.served++;
-    c.mood = 'happy'; c.state = 'paid'; c.leaveT = 0.7;
-    SFX.happy();
-    const hy = c.y - 150 * L.slots[c.slot].s;
-    floatText(c.x, hy, '+' + fmt(total), tip ? '#ffe27a' : '#fff6e6');
-    const n = Math.min(8, 3 + Math.floor(total / 15));
-    for (let i = 0; i < n; i++) G.coinsFly.push({ x0: c.x + (Math.random() - 0.5) * 50, y0: hy + (Math.random() - 0.5) * 30, t: -i * 0.05, dur: 0.6 });
-    if (S.tut === 0) { S.tut = 1; G.tutT = 0; G.spawnT = 0.6; }
-  }
-  function updateCustomers(dt) {
-    for (const c of G.customers) {
-      const sl = L.slots[c.slot];
-      if (c.state === 'in') {
-        c.y = sl.y;
-        const dx = sl.x - c.x, step = 330 * dt;
-        if (Math.abs(dx) <= step) { c.x = sl.x; c.state = 'wait'; } else c.x += Math.sign(dx) * step;
-      } else if (c.state === 'wait') {
-        const rate = (S.tut < 2 && S.night === 1) ? 0.3 : 1;
-        c.pat = Math.max(0, c.pat - dt * rate);
-        const r = c.pat / c.maxPat;
-        c.mood = r < 0.25 ? 'angry' : 'base';
-        if (c.pat <= 0 && S.night >= 2) {
-          if (c.items.some(it => it.sent && !it.done)) continue; // 음식이 날아가는 중
-          c.state = 'out'; c.mood = 'angry'; G.lost++; SFX.angry();
-        }
-        if (c.items.every(it => it.done)) pay(c);
-      } else if (c.state === 'paid') {
-        c.leaveT -= dt; if (c.leaveT <= 0) c.state = 'out';
-      } else if (c.state === 'out') {
-        c.x -= 360 * dt;
-      }
-    }
-    G.customers = G.customers.filter(c => !(c.state === 'out' && c.x < -120));
-  }
-
-  function updateSpawns(dt) {
-    if (G.phase !== 'night') return;
-    // 튜토리얼
-    if (S.tut === 0) {
-      if (!G.customers.length) { G.spawnT -= dt; if (G.spawnT <= 0) { spawn('dokkaebi'); G.spawnT = 99; } }
-      return;
-    }
-    if (S.tut === 1 || S.tut === 2) {
-      G.spawnT -= dt;
-      const waiting = G.customers.filter(c => c.state !== 'out' && c.state !== 'paid').length;
-      if (G.spawnT <= 0 && waiting < 3) { spawn('dokkaebi'); G.spawnT = 2.6; }
-      return;
-    }
-    if (S.tut === 3) {
-      G.tutT += dt;
-      if (!G.gumihoForced && G.tutT > 2.5) { if (spawn('gumiho')) G.gumihoForced = true; }
-      if (G.tutT > 22 || (G.gumihoForced && !G.customers.some(c => c.type === 'gumiho'))) { S.tut = 4; G.goalPop = 2.5; save(); }
-      G.spawnT -= dt; if (G.spawnT <= 0) { spawn('dokkaebi'); G.spawnT = 3.5; }
-      return;
-    }
-    if (G.rushLeft > 0) {
-      G.rushT -= dt;
-      if (G.rushT <= 0 && freeSlot() >= 0) { spawn(pickType(), true); G.rushLeft--; G.rushT = 0.45; }
-      return;
-    }
-    G.spawnT -= dt;
-    if (G.spawnT <= 0) {
-      if (freeSlot() >= 0) spawn(pickType());
-      const base = B.spawnBase * B.startSeats / S.seats / (1 + (B.spawnNightBoost || 0) * (S.night - 1));
-      G.spawnT = base * (1 - B.spawnJitter + Math.random() * B.spawnJitter * 2);
-    }
-  }
-
-  function updateNight(dt) {
-    if (G.phase === 'night') {
-      if (S.tut >= 4) G.nightT += dt;
-      if (G.nightT >= B.nightLength) { G.phase = 'closing'; G.closeT = 0; G.rushLeft = 0; SFX.bell(); }
-    } else if (G.phase === 'closing') {
-      G.closeT += dt;
-      const active = G.customers.filter(c => c.state !== 'out');
-      if (G.closeT > B.closingGrace) active.forEach(c => { if (c.state === 'wait') { c.state = 'out'; } });
-      if (!G.customers.length) { G.phase = 'dawn'; SDK.gameplayStop(); G.doubled = false; showDawn(); save(); }
-    }
+  function finishStage() {
+    const stars = starsFor(G.earned), i = G.stageIdx;
+    G.resultStars = stars;
+    S.coins += G.earned;
+    if (stars > (S.best[i] || 0)) S.best[i] = stars;
+    if (stars > 0) S.unlocked = Math.max(S.unlocked, Math.min(B.stages.length - 1, i + 1));
+    save();
+    showResult();
   }
 
   // ---------- 효과 ----------
   function floatText(x, y, text, col) { G.fx.push({ x, y, text, col, t: 0, life: 1.1 }); }
+  function toast(text, sec) { G.toast = { text, t: sec || 2.2 }; }
   function updateFx(dt) {
     G.fx.forEach(f => { f.t += dt; }); G.fx = G.fx.filter(f => f.t < f.life);
-    for (const f of G.flyers) {
-      f.t += dt;
-      if (f.t >= f.dur && !f.done) { f.done = true; f.it.done = true; f.x1 = f.c.x; }
-    }
+    for (const f of G.flyers) { f.t += dt; if (f.t >= f.dur && !f.done) { f.done = true; f.it.done = true; } }
     G.flyers = G.flyers.filter(f => !f.done);
     let pinged = false;
     for (const k of G.coinsFly) { k.t += dt; if (k.t >= k.dur && !k.done) { k.done = true; G.hudPulse = 0.25; if (!pinged) { SFX.coin(); pinged = true; } } }
     G.coinsFly = G.coinsFly.filter(k => !k.done);
     for (const m in G.shake) { G.shake[m] -= dt; if (G.shake[m] <= 0) delete G.shake[m]; }
     if (G.hudPulse > 0) G.hudPulse -= dt;
-    if (G.boostT > 0) G.boostT -= dt;
-    if (G.goalPop > 0) G.goalPop -= dt;
     if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
-  }
-  function toast(text, sec) { G.toast = { text, t: sec || 2.2 }; }
-
-  // ---------- 목표 ----------
-  function goalInfo() {
-    const g = B.goals[S.goal];
-    if (!g) return { text: tr('goal_done'), p: 1, done: false, last: true };
-    if (g.type === 'unlock') { const c = M(g.menu).unlockCost; return { text: tr('goal_unlock', { c: fmt(c), m: mName(g.menu) }), p: S.coins / c, done: !!S.menus[g.menu].u }; }
-    if (g.type === 'helper') { const c = Math.min(...unlockedMenus().map(m => M(m).helperCost)); return { text: tr('goal_helper'), p: S.coins / c, done: MENUS.some(m => S.menus[m].h) }; }
-    if (g.type === 'seats') return { text: tr('goal_seats', { n: g.n }), p: S.seats >= g.n ? 1 : S.coins / (seatCost() || 1), done: S.seats >= g.n };
-    if (g.type === 'night') return { text: tr('goal_night', { n: g.n }), p: (S.night - 1) / (g.n - 1), done: S.night >= g.n };
-    if (g.type === 'bank') return { text: tr('goal_bank', { n: fmt(g.n) }), p: S.coins / g.n, done: S.coins >= g.n };
-    return { text: '', p: 0, done: false };
-  }
-  function checkGoal() {
-    if (S.tut < 4) return;
-    let guard = 0;
-    while (guard++ < 10) { const gi = goalInfo(); if (gi.done && !gi.last) { S.goal++; G.goalPop = 2.5; SFX.buy(); } else break; }
-  }
-
-  // ---------- 업그레이드 목록 ----------
-  function upgrades() {
-    const list = [];
-    for (const m of MENUS) {
-      const s = S.menus[m], mm = M(m);
-      if (!s.u) {
-        if (!list.some(u => u.kind === 'unlock')) list.push({ id: 'unlock:' + m, kind: 'unlock', m, cost: mm.unlockCost, label: tr('up_unlock', { m: mName(m) }), buy: () => { s.u = 1; } });
-        continue;
-      }
-      list.push({ id: 'price:' + m, kind: 'price', m, cost: costP(m), label: tr('up_price', { m: mName(m) }), buy: () => { s.p++; } });
-      if (s.s < mm.speedMax) list.push({ id: 'speed:' + m, kind: 'speed', m, cost: costS(m), label: tr('up_speed', { m: mName(m) }), buy: () => { s.s++; } });
-      if (s.b < mm.batchMax) list.push({ id: 'batch:' + m, kind: 'batch', m, cost: costB(m), label: tr('up_batch', { m: mName(m) }), buy: () => { s.b++; } });
-      if (!s.h) list.push({ id: 'helper:' + m, kind: 'helper', m, cost: mm.helperCost, label: tr('up_helper', { m: mName(m) }), buy: () => { s.h = 1; } });
-    }
-    if (S.owner.s < B.owner.speedMax) list.push({ id: 'walk', kind: 'walk', cost: costWalk(), label: tr('up_walk'), buy: () => { S.owner.s++; } });
-    if (S.owner.t - 1 < B.owner.trayCosts.length) list.push({ id: 'tray', kind: 'tray', cost: costTray(), label: tr('up_tray'), buy: () => { S.owner.t++; } });
-    if (S.seats - B.startSeats < B.seatCosts.length) list.push({ id: 'seat', kind: 'seat', cost: seatCost(), label: tr('up_seat'), buy: () => { S.seats++; } });
-    return list;
-  }
-  function recommended() {
-    const list = upgrades();
-    if (S.tut < 3) return list.find(u => u.id === 'price:tteok');
-    // 지금 목표에 해당하는 걸 살 수 있으면 먼저 보여 줘요
-    const g = B.goals[S.goal];
-    if (g) {
-      const gu = g.type === 'unlock' ? list.find(u => u.id === 'unlock:' + g.menu)
-        : g.type === 'helper' ? list.filter(u => u.kind === 'helper').sort((a, b) => a.cost - b.cost)[0]
-        : g.type === 'seats' ? list.find(u => u.kind === 'seat') : null;
-      if (gu && S.coins >= gu.cost) return gu;
-    }
-    list.sort((a, b) => a.cost - b.cost);
-    return list[0] || null;
-  }
-  function buyUpgrade(u) {
-    if (!u) return false;
-    if (S.coins < u.cost) { SFX.nope(); return false; }
-    S.coins -= u.cost; u.buy(); SFX.buy();
-    if (S.tut === 2 && u.id === 'price:tteok') { S.tut = 3; G.tutT = 0; }
-    save(); checkGoal();
-    return true;
   }
 
   // ---------- 광고 ----------
-  function rewarded(fn) {
-    SDK.ad('rewarded', ok => { if (ok) fn(); else toast(tr('ad_fail')); });
-  }
+  function rewarded(fn) { SDK.ad('rewarded', ok => { if (ok) fn(); else toast(tr('ad_fail')); }); }
   SDK.onPause = () => { G.adPause = true; SFX.pause(true); };
   SDK.onResume = () => { G.adPause = false; SFX.pause(false); };
   SDK.onFake = () => toast(tr('fake_ad'), 1.6);
 
-  // ---------- 저장 ----------
-  function save() { S.last = Date.now(); SDK.save(SAVE_KEY, JSON.stringify(S)); }
-  function load() {
-    const raw = SDK.load(SAVE_KEY);
-    if (!raw) return;
-    try {
-      const d = JSON.parse(raw), f = freshSave();
-      S = Object.assign(f, d);
-      MENUS.forEach(m => { S.menus[m] = Object.assign(f.menus[m], (d.menus || {})[m] || {}); });
-      S.owner = Object.assign(f.owner, d.owner || {});
-    } catch (e) {}
-  }
-  function offlineRate() {
-    let r = 0;
-    for (const m of MENUS) if (S.menus[m].u && S.menus[m].h) r += price(m) * batch(m) / (cookTime(m) * (M(m).flip ? 2 : 1) + batch(m) * B.helperServeDelay);
-    const arrivals = S.seats / (B.spawnBase * B.startSeats);
-    return Math.min(r, arrivals * 1.5 * 12 + r * 0.2) * B.offlineRate;
-  }
-
-  // ---------- DOM 창 (가게, 새벽, 다시 왔을 때, 설정) ----------
+  // ---------- DOM 창 ----------
   const icons = {};
   function makeIcons() {
     const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); return c.toDataURL(); };
     icons.coin = mk(40, 40, c => ART.coin(c, 20, 19, 15));
-    MENUS.forEach(m => { icons[m] = mk(80, 80, c => ART.food(c, m, 40, 44, 1.5)); });
-    icons.seat = mk(80, 80, c => {
-      c.fillStyle = '#c23b2e'; ART.rr(c, 16, 22, 48, 14, 7); c.fill();
-      c.fillStyle = '#8a5432'; c.fillRect(22, 34, 7, 34); c.fillRect(51, 34, 7, 34); c.fillRect(22, 52, 36, 5);
-    });
-    icons.owner = mk(80, 80, c => ART.owner(c, 40, 160, 0.5, 'down', 0, false, 1, false));
-    icons.walk = mk(80, 80, c => { c.fillStyle = '#d8342f'; ART.rr(c, 14, 36, 50, 22, 10); c.fill(); c.fillStyle = '#fff'; c.fillRect(14, 52, 54, 8); c.fillStyle = '#ffd37a'; c.fillRect(30, 40, 4, 10); c.fillRect(40, 40, 4, 10); });
-    icons.tray = mk(80, 80, c => { ART.tray(c, 40, 56, 1); ART.food(c, 'tteok', 28, 44, 0.8); ART.food(c, 'hotteok', 54, 46, 0.7); });
-    icons.helper = mk(80, 80, c => {
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(28, 34, 13, 0, 7); c.arc(40, 26, 15, 0, 7); c.arc(53, 34, 13, 0, 7); c.fill();
-      c.fillRect(26, 36, 29, 18); c.fillStyle = '#ddd'; c.fillRect(26, 50, 29, 6);
-    });
+    icons.star = mk(40, 40, c => ART.star(c, 20, 21, 17, true));
+    icons.starOff = mk(40, 40, c => ART.star(c, 20, 21, 17, false));
+    icons.up = {
+      fast: mk(80, 80, c => ART.food(c, 'tteok', 40, 46, 1.5)),
+      more: mk(80, 80, c => { ART.food(c, 'eomuk', 28, 44, 1.1); ART.food(c, 'eomuk', 52, 44, 1.1); }),
+      shoes: mk(80, 80, c => { c.fillStyle = '#d8342f'; ART.rr(c, 14, 36, 50, 22, 10); c.fill(); c.fillStyle = '#fff'; c.fillRect(14, 52, 54, 8); }),
+      tray: mk(80, 80, c => { ART.tray(c, 40, 56, 1); ART.food(c, 'tteok', 28, 44, 0.8); ART.food(c, 'sikhye', 54, 46, 0.8); }),
+      cushion: mk(80, 80, c => { c.fillStyle = '#c23b2e'; ART.rr(c, 12, 30, 56, 26, 12); c.fill(); c.fillStyle = '#ffd37a'; c.beginPath(); c.arc(40, 43, 5, 0, 7); c.fill(); })
+    };
+    icons.deco = {};
+    SLOTS.forEach(k => { icons.deco[k] = [0, 1, 2].map(i => mk(120, 80, c => { c.fillStyle = '#1c2b63'; c.fillRect(0, 0, 120, 80); ART.decoPreview(c, k, i, 120, 80); })); });
   }
   const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const coinImg = () => `<img class="ci" src="${icons.coin}" alt="">`;
-
+  const starImg = on => `<img class="ci" src="${on ? icons.star : icons.starOff}" alt="">`;
   function openOverlay(name) { G.overlay = name; ui.classList.add('on'); }
   function closeOverlay() { G.overlay = null; ui.classList.remove('on'); ui.innerHTML = ''; }
 
-  function shopRow(icon, title, sub, u, lvText) {
-    const can = u && S.coins >= u.cost;
-    const btn = u ? `<button class="buy${can ? ' ok' : ''}" data-up="${esc(u.id)}">${coinImg()}${fmt(u.cost)}</button>` : `<span class="maxed">${esc(tr('max'))}</span>`;
-    return `<div class="row"><img class="ic" src="${icon}" alt=""><div class="tx"><b>${esc(title)}</b><small>${esc(sub)}${lvText ? ' · ' + esc(lvText) : ''}</small></div>${btn}</div>`;
+  function showResult() {
+    openOverlay('result');
+    const i = G.stageIdx, stars = G.resultStars, g = G.cfg.goals;
+    const starsHtml = [0, 1, 2].map(k => `<img class="bigstar${k < stars ? ' on' : ''}" style="animation-delay:${k * 0.25}s" src="${k < stars ? icons.star : icons.starOff}" alt="">`).join('');
+    const hasNext = i + 1 < B.stages.length && S.unlocked > i;
+    ui.innerHTML = `<div class="card result"><h2>${esc(stars ? tr('res_clear', { n: i + 1 }) : tr('res_fail'))}</h2>
+      <div class="stars">${starsHtml}</div>
+      ${stars ? '' : `<p>${esc(tr('res_need', { c: g[0] }))}</p>`}
+      <div class="stats"><div><small>${esc(tr('res_coins'))}</small><b>${coinImg()}${fmt(G.doubled ? G.earned * 2 : G.earned)}</b></div><div><small>${esc(tr('res_served'))}</small><b>${G.served}</b></div><div><small>${esc(tr('res_left'))}</small><b>${G.lost}</b></div></div>
+      ${G.earned > 0 && !G.doubled ? `<button class="big ad" data-act="double">${esc(tr('res_double'))} <em>${esc(tr('ad_tag'))}</em></button>` : ''}
+      ${hasNext ? `<button class="big go" data-act="next">${esc(tr('res_next'))}</button>` : ''}
+      <div class="row2"><button class="big mid" data-act="retry">${esc(tr('res_retry'))}</button><button class="big shopb" data-act="menu">${esc(tr('res_shop'))}</button></div></div>`;
   }
-  function renderShop() {
-    const ups = upgrades(), find = id => ups.find(u => u.id === id);
-    let h = `<div class="sheet"><div class="head"><h2>${esc(tr('shop_title'))}</h2><div class="money">${coinImg()}<span id="shopCoins">${fmt(S.coins)}</span></div></div><div class="list">`;
-    for (const m of MENUS) {
-      const s = S.menus[m];
-      h += `<div class="sec"><img src="${icons[m]}" alt=""><span>${esc(mName(m))}</span></div>`;
-      if (!s.u) { h += shopRow(icons[m], tr('up_unlock', { m: mName(m) }), tr('locked'), find('unlock:' + m) || { id: 'unlock:' + m, cost: M(m).unlockCost }); continue; }
-      h += shopRow(icons.coin, tr('up_price', { m: mName(m) }), tr('price_now', { v: price(m) }), find('price:' + m), tr('lv', { n: s.p }));
-      h += shopRow(icons[m], tr('up_speed', { m: mName(m) }), tr('speed_now', { v: cookTime(m).toFixed(1) }), find('speed:' + m), tr('lv', { n: s.s }));
-      h += shopRow(icons[m], tr('up_batch', { m: mName(m) }), tr('batch_now', { v: batch(m) }), find('batch:' + m), tr('lv', { n: s.b }));
-      h += shopRow(icons.helper, tr('up_helper', { m: mName(m) }), s.h ? tr('hired') : tr('helper_desc'), find('helper:' + m));
+
+  let menuTab = 'stages';
+  function showMenu(tab) {
+    if (tab) menuTab = tab;
+    openOverlay('menu'); SDK.gameplayStop();
+    const tabs = ['stages', 'deco', 'up'].map(k => `<button class="tab${menuTab === k ? ' sel' : ''}" data-tab="${k}">${esc(tr('tab_' + k))}</button>`).join('');
+    let body = '';
+    if (menuTab === 'stages') {
+      body = '<div class="grid">' + B.stages.map((st, i) => {
+        const open = i <= S.unlocked, b = S.best[i] || 0;
+        return `<button class="stg${open ? '' : ' lock'}" data-stage="${i}" ${open ? '' : 'disabled'}><b>${i + 1}</b><span>${[0, 1, 2].map(k => starImg(k < b)).join('')}</span></button>`;
+      }).join('') + '</div>';
+    } else if (menuTab === 'deco') {
+      body = '<div class="list">' + SLOTS.map(k => {
+        const d = B.deco[k], own = S.deco[k] >= 0;
+        const head = `<div class="sec"><span>${esc(tr('deco_' + k))}</span><small>${esc(tr('deco_bonus', { n: d.bonus }))}</small></div>`;
+        if (!own) {
+          const ok = starsFree() >= d.cost;
+          return head + `<div class="decos">${[0, 1, 2].map(i => `<img class="dp dim" src="${icons.deco[k][i]}" alt="">`).join('')}</div><button class="buy wide${ok ? ' ok' : ''}" data-open="${k}">${starImg(true)}${esc(tr('deco_open', { n: d.cost }))}</button>`;
+        }
+        return head + `<div class="decos">${[0, 1, 2].map(i => `<button class="dpb${S.deco[k] === i ? ' sel' : ''}" data-deco="${k}:${i}"><img class="dp" src="${icons.deco[k][i]}" alt=""><small>${esc(tr('d_' + k + '_' + i))}</small></button>`).join('')}</div>`;
+      }).join('') + '</div>';
+    } else {
+      body = '<div class="list">' + Object.keys(U).map(k => {
+        const c = upCost(k), ok = c != null && S.coins >= c;
+        const btn = c == null ? `<span class="maxed">${esc(tr('max'))}</span>` : `<button class="buy${ok ? ' ok' : ''}" data-up="${k}">${coinImg()}${fmt(c)}</button>`;
+        return `<div class="row"><img class="ic" src="${icons.up[k]}" alt=""><div class="tx"><b>${esc(tr('up_' + k))}</b><small>${esc(tr('upd_' + k))} · ${esc(tr('lv', { n: S.up[k] }))}</small></div>${btn}</div>`;
+      }).join('') + '</div>';
     }
-    h += `<div class="sec"><img src="${icons.owner}" alt=""><span>${esc(tr('owner_row'))}</span></div>`;
-    h += shopRow(icons.walk, tr('up_walk'), tr('walk_now'), find('walk'), tr('lv', { n: S.owner.s }));
-    h += shopRow(icons.tray, tr('up_tray'), tr('tray_now', { v: trayCap() }), find('tray'));
-    h += `<div class="sec"><img src="${icons.seat}" alt=""><span>${esc(tr('seats_row'))}</span></div>`;
-    h += shopRow(icons.seat, tr('up_seat'), tr('seats_now', { v: S.seats }), find('seat'));
-    h += `</div><button class="big close" data-act="close">${esc(tr('shop_close'))}</button></div>`;
-    const list = ui.querySelector('.list'), sc = list ? list.scrollTop : 0;
-    ui.innerHTML = h;
-    const nl = ui.querySelector('.list'); if (nl) nl.scrollTop = sc;
+    const list = ui.querySelector('.list,.grid'), sc = list ? list.scrollTop : 0;
+    ui.innerHTML = `<div class="sheet"><div class="head"><h2>${esc(tr('shop_title'))}</h2><div class="money">${starImg(true)}${starsFree()} &nbsp;${coinImg()}${fmt(S.coins)}</div></div>
+      <div class="tabs">${tabs}</div>${body}
+      <button class="big go" data-act="playnext">${esc(tr('play'))} · ${esc(tr('stage', { n: Math.min(S.unlocked, B.stages.length - 1) + 1 }))}</button></div>`;
+    const nl = ui.querySelector('.list,.grid'); if (nl) nl.scrollTop = sc;
   }
-  function openShop() { openOverlay('shop'); renderShop(); SDK.gameplayStop(); }
-
-  function showDawn() {
-    openOverlay('dawn');
-    const adBtn = G.earn > 0 && !G.doubled ? `<button class="big ad" data-act="double">${esc(tr('dawn_double'))} <em>${esc(tr('ad_tag'))}</em></button>` : '';
-    ui.innerHTML = `<div class="card dawn"><h2>${esc(tr('dawn_title', { n: S.night }))}</h2>
-      <div class="stats"><div><small>${esc(tr('dawn_served'))}</small><b>${G.served}</b></div><div><small>${esc(tr('dawn_lost'))}</small><b>${G.lost}</b></div><div><small>${esc(tr('dawn_earned'))}</small><b>${coinImg()}${fmt(G.doubled ? G.earn * 2 : G.earn)}</b></div></div>
-      ${adBtn}<button class="big go" data-act="next">${esc(tr('dawn_next'))}</button></div>`;
-  }
-  function nextNight() {
-    const finished = S.night;
-    const go = () => {
-      S.night++; G.nightT = 0; G.phase = 'night'; G.earn = 0; G.served = 0; G.lost = 0; G.spawnT = 1; G.rushLeft = 0; G.owner.carry = []; G.owner.queue = []; G.owner.cur = null;
-      resetStations(); closeOverlay(); save(); checkGoal(); SDK.gameplayStart();
-    };
-    if (finished >= 2) SDK.ad('midgame', go); else go();
-  }
-
-  function showOffline(amount) {
-    openOverlay('offline');
-    ui.innerHTML = `<div class="card"><h2>${esc(tr('offline_title'))}</h2><p>${esc(tr('offline_body'))}</p>
-      <div class="bigcoin">${coinImg()}${fmt(amount)}</div>
-      <button class="big ad" data-act="off2">${esc(tr('offline_double'))} <em>${esc(tr('ad_tag'))}</em></button>
-      <button class="big go" data-act="off1">${esc(tr('offline_take'))}</button></div>`;
-    G.offAmount = amount;
-  }
-  function showSettings() {
-    openOverlay('settings'); SDK.gameplayStop();
+  function showPause() {
+    openOverlay('pause'); SDK.gameplayStop();
     ui.innerHTML = `<div class="card"><h2>${esc(tr('settings'))}</h2>
       <div class="opt"><span>${esc(tr('sound'))}</span><button class="tog" data-act="mute">${S.muted ? 'OFF' : 'ON'}</button></div>
       <div class="opt"><span>${esc(tr('lang'))}</span><button class="tog${lang === 'ko' ? ' sel' : ''}" data-act="ko">한국어</button><button class="tog${lang === 'en' ? ' sel' : ''}" data-act="en">English</button></div>
-      <button class="small" data-act="reset">${esc(tr('reset'))}</button>
-      <button class="big go" data-act="close">${esc(tr('shop_close'))}</button></div>`;
+      <button class="big go" data-act="resume">${esc(tr('resume'))}</button>
+      <div class="row2"><button class="big mid" data-act="retry">${esc(tr('res_retry'))}</button><button class="big shopb" data-act="menu">${esc(tr('res_shop'))}</button></div>
+      <button class="small" data-act="reset">${esc(tr('reset'))}</button></div>`;
   }
 
   ui.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
     SFX.unlock();
-    const up = b.getAttribute('data-up');
-    if (up) { const u = upgrades().find(x => x.id === up); if (u && buyUpgrade(u)) renderShop(); else SFX.nope(); return; }
-    const a = b.getAttribute('data-act');
-    if (a === 'close') { closeOverlay(); SFX.tap(); if (G.phase !== 'dawn') SDK.gameplayStart(); }
-    else if (a === 'double') { b.disabled = true; rewarded(() => { S.coins += G.earn; G.doubled = true; SFX.buy(); save(); showDawn(); }); }
-    else if (a === 'next') { nextNight(); }
-    else if (a === 'off1' || a === 'off2') {
-      const give = mult => { S.coins += G.offAmount * mult; SFX.buy(); save(); closeOverlay(); SDK.gameplayStart(); };
-      if (a === 'off2') rewarded(() => give(2)); else give(1);
-    }
-    else if (a === 'mute') { S.muted = !S.muted; SFX.setMuted(S.muted); save(); showSettings(); }
-    else if (a === 'ko' || a === 'en') { setLang(a); S.lang = a; save(); showSettings(); }
+    const d = b.dataset;
+    if (d.tab) { SFX.tap(); showMenu(d.tab); return; }
+    if (d.stage) { SFX.tap(); startStage(+d.stage); return; }
+    if (d.open) { const k = d.open; if (starsFree() >= B.deco[k].cost) { S.deco[k] = 0; SFX.buy(); save(); bg = ART.buildBackground(W, H, L, S.deco); } else SFX.nope(); showMenu(); return; }
+    if (d.deco) { const [k, i] = d.deco.split(':'); S.deco[k] = +i; SFX.tap(); save(); bg = ART.buildBackground(W, H, L, S.deco); showMenu(); return; }
+    if (d.up) { const k = d.up, c = upCost(k); if (c != null && S.coins >= c) { S.coins -= c; S.up[k]++; SFX.buy(); save(); } else SFX.nope(); showMenu(); return; }
+    const a = d.act;
+    if (a === 'next') { const n = G.stageIdx + 1; if (n >= 3) SDK.ad('midgame', () => startStage(n)); else startStage(n); }
+    else if (a === 'retry') { startStage(G.stageIdx); }
+    else if (a === 'menu') { showMenu('stages'); }
+    else if (a === 'playnext') { startStage(Math.min(S.unlocked, B.stages.length - 1)); }
+    else if (a === 'double') { b.disabled = true; rewarded(() => { S.coins += G.earned; G.doubled = true; SFX.buy(); save(); showResult(); }); }
+    else if (a === 'resume') { closeOverlay(); SDK.gameplayStart(); }
+    else if (a === 'mute') { S.muted = !S.muted; SFX.setMuted(S.muted); save(); showPause(); }
+    else if (a === 'ko' || a === 'en') { setLang(a); S.lang = a; save(); makeIcons(); showPause(); }
     else if (a === 'reset') {
-      if (b.dataset.armed) { SDK.remove(SAVE_KEY); S = freshSave(); S.lang = lang; G.customers = []; resetStations(); G.owner.carry = []; G.owner.queue = []; G.owner.cur = null; G.nightT = 0; G.phase = 'night'; G.spawnT = 0.8; G.earn = 0; G.served = 0; G.lost = 0; G.gumihoForced = false; closeOverlay(); save(); SDK.gameplayStart(); }
+      if (b.dataset.armed) { SDK.remove(SAVE_KEY); const l = lang; S = freshSave(); S.lang = l; save(); startStage(0); }
       else { b.dataset.armed = '1'; b.textContent = tr('reset_confirm'); }
     }
   });
@@ -551,7 +457,7 @@
   function txt(s, x, y, size, col, align, maxW) {
     ctx.font = `${Math.round(size)}px ${FONT}`; ctx.fillStyle = col || '#fff6e6';
     ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle';
-    if (maxW) { const w = ctx.measureText(s).width; if (w > maxW) { ctx.font = `${Math.round(size * maxW / w)}px ${FONT}`; } }
+    if (maxW) { const w = ctx.measureText(s).width; if (w > maxW) ctx.font = `${Math.round(size * maxW / w)}px ${FONT}`; }
     ctx.fillText(s, x, y);
   }
   function outlined(s, x, y, size, col, align) {
@@ -561,10 +467,6 @@
   }
   function pill(x, y, w, h, fill) { ctx.fillStyle = fill; ART.rr(ctx, x, y, w, h, h / 2); ctx.fill(); }
   function hit(x, y, w, h, fn) { G.hits.push({ x, y, w, h, fn }); }
-  function adTag(x, y) {
-    pill(x - 24, y - 11, 48, 22, '#2b1b12');
-    txt(tr('ad_tag'), x, y + 1, 15 * F, '#ffd37a');
-  }
 
   // ---------- 그리기 ----------
   function draw() {
@@ -576,69 +478,56 @@
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     ctx.drawImage(bg, 0, 0);
 
-    // 손님 (뒤쪽 줄 먼저)
     const cs = G.customers.slice().sort((a, b) => a.y - b.y);
     for (const c of cs) {
-      const sl = L.slots[c.slot];
+      const p = spotOf(c) || { s: 1 };
       const walking = c.state === 'in' || c.state === 'out';
-      const bob = walking ? -Math.abs(Math.sin(t * 11 + c.bobP)) * 10 : Math.sin(t * 2.2 + c.bobP) * 1.5;
-      if (c.y < L.counterY - 20) { ctx.globalAlpha = 1; }
-      ART.customer(ctx, c.type, c.x, c.y + bob, sl.s, c.mood, t + c.bobP);
+      const eating = c.state === 'eat';
+      const bob = walking ? -Math.abs(Math.sin(t * 11 + c.bobP)) * 10 : eating ? -Math.abs(Math.sin(t * 9)) * 4 : Math.sin(t * 2.2 + c.bobP) * 1.5;
+      ART.customer(ctx, c.type, c.x, c.y + bob, p.s || 1, c.mood, t + c.bobP);
     }
-    // 카운터가 발을 가림
     const cyTop = L.counterY - 16;
     ctx.drawImage(bg, 0, cyTop, W, H - cyTop, 0, cyTop, W, H - cyTop);
+    // 다 먹은 자리
+    G.seats.forEach((seat, i) => {
+      const p = L.seats[i];
+      if (seat.dirty) ART.dirty(ctx, p.x, L.counterY - 4, t + i, portrait ? 1.3 : 1.15);
+      hit(p.x - 75 * p.s, p.y - 230 * p.s, 150 * p.s, 230 * p.s + (L.counterY - p.y) + 20, () => enqueue({ k: 'seat', i }));
+    });
     drawOwner(t);
-
-    // 새벽 빛
-    if (G.phase === 'dawn' || G.phase === 'closing') {
-      const a = G.phase === 'dawn' ? 0.35 : Math.min(0.25, G.closeT / 40);
-      const g = ctx.createLinearGradient(0, 0, 0, L.counterY);
-      g.addColorStop(0, `rgba(255,140,120,${a * 0.4})`); g.addColorStop(1, `rgba(255,190,120,${a})`);
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, L.counterY);
-    }
-
     drawStations(t);
-    ART.drawCanopy(ctx, W, L, t);
+    ART.drawCanopy(ctx, W, L, t, S.deco);
     drawCustomerUI(t);
-    drawQueue();
-
-    // 날아가는 음식
     for (const f of G.flyers) {
-      const p = Math.min(1, f.t / f.dur), x = f.x0 + (f.c.x - f.x0) * p, y = f.y0 + (f.y1 - f.y0) * p - Math.sin(p * Math.PI) * 80;
-      ART.food(ctx, f.m, x, y, 1.1);
+      if (f.t < 0) continue;
+      const p = Math.min(1, f.t / f.dur), x1 = f.c.x, y1 = f.c.y - 170 * (spotOf(f.c) || { s: 1 }).s;
+      ART.food(ctx, f.m, f.x0 + (x1 - f.x0) * p, f.y0 + (y1 - f.y0) * p - Math.sin(p * Math.PI) * 60, 1.1);
     }
-    // 날아가는 동전
-    const hudX = 52, hudY = L.top / 2;
+    const gb = L.goalBar;
     for (const k of G.coinsFly) {
       if (k.t < 0) continue;
-      const p = k.t / k.dur, e = p * p;
-      ART.coin(ctx, k.x0 + (hudX - k.x0) * e, k.y0 + (hudY - k.y0) * e - Math.sin(p * Math.PI) * 60, 11);
+      const p = k.t / k.dur, e = p * p, tx = gb.x + 20, ty = gb.y;
+      ART.coin(ctx, k.x0 + (tx - k.x0) * e, k.y0 + (ty - k.y0) * e - Math.sin(p * Math.PI) * 80, 11);
     }
-    for (const f of G.fx) {
-      const p = f.t / f.life; ctx.globalAlpha = 1 - p * p;
-      outlined(f.text, f.x, f.y - p * 50, 30 * F, f.col);
-      ctx.globalAlpha = 1;
-    }
-
+    for (const f of G.fx) { const p = f.t / f.life; ctx.globalAlpha = 1 - p * p; outlined(f.text, f.x, f.y - p * 50, 30 * F, f.col); ctx.globalAlpha = 1; }
+    drawQueue();
     drawHUD(t);
     drawTutorial(t);
     if (G.toast) {
       ctx.globalAlpha = Math.min(1, G.toast.t * 3);
       ctx.font = `${Math.round(20 * F)}px ${FONT}`;
       const w = Math.min(W - 40, ctx.measureText(G.toast.text).width + 50);
-      pill(W / 2 - w / 2, L.top + 74 * F, w, 44 * F, 'rgba(20,10,30,0.88)');
-      txt(G.toast.text, W / 2, L.top + 74 * F + 22 * F, 20 * F, '#fff6e6', 'center', w - 30);
+      pill(W / 2 - w / 2, L.top + 80 * F, w, 44 * F, 'rgba(20,10,30,0.88)');
+      txt(G.toast.text, W / 2, L.top + 80 * F + 22 * F, 20 * F, '#fff6e6', 'center', w - 30);
       ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
 
   function drawOwner(t) {
-    const o = G.owner, s = portrait ? 1.15 : 1.05;
-    const carrying = o.carry.length > 0;
+    const o = G.owner, s = portrait ? 1.15 : 1.05, carrying = o.carry.length > 0;
     ART.owner(ctx, o.x, L.ownerY, s, o.face, t, o.walking, o.dir, carrying);
-    hit(o.x - 40, L.ownerY - 165 * s, 80, 75 * s, () => dropCarry());
+    hit(o.x - 40, L.ownerY - 165 * s, 80, 70 * s, () => dropCarry());
     if (carrying) {
       const ty = L.ownerY - 176 * s;
       ART.tray(ctx, o.x, ty + 14, 0.9 + o.carry.length * 0.12);
@@ -646,58 +535,39 @@
     }
   }
   function drawQueue() {
-    const o = G.owner, list = (o.cur ? [o.cur] : []).concat(o.queue);
-    const seen = {};
+    const o = G.owner, list = (o.cur ? [o.cur] : []).concat(o.queue), seen = {};
     list.forEach((a, i) => {
       let x, y;
-      if (a.k === 'st') { const si = MENUS.indexOf(a.m); x = L.stations[si] - L.sW * 0.36; y = L.sY - L.sH * 0.52; }
-      else { const c = G.customers.find(q => q.id === a.id); if (!c) return; x = c.x - 52; y = c.y - 178 * L.slots[c.slot].s; }
-      const key = Math.round(x) + ':' + Math.round(y); const k = seen[key] = (seen[key] || 0) + 1;
+      if (a.k === 'st') { x = L.stations[G.cfg.menus.indexOf(a.m)] - L.sW * 0.38; y = L.sY - L.sH * 0.52; }
+      else { const p = L.seats[a.i]; x = p.x - 56 * p.s; y = p.y - 190 * p.s; }
+      const key = Math.round(x) + ':' + Math.round(y), k = seen[key] = (seen[key] || 0) + 1;
       x += (k - 1) * 26;
       ctx.fillStyle = i === 0 ? '#ffd37a' : 'rgba(255,211,122,0.75)'; ctx.beginPath(); ctx.arc(x, y, 14 * F, 0, Math.PI * 2); ctx.fill();
       txt(String(i + 1), x, y + 1, 17 * F, '#3a1a08');
     });
   }
-
   function drawStations(t) {
-    for (let i = 0; i < 3; i++) {
-      const m = MENUS[i], st = G.st[m], s = S.menus[m];
+    G.cfg.menus.forEach((m, i) => {
+      const st = G.st[m];
       let cx = L.stations[i]; const cy = L.sY, w = L.sW, h = L.sH;
       if (G.shake[m]) cx += Math.sin(G.shake[m] * 60) * 6;
-      const state = { locked: !s.u, cooking: st.cook >= 0, flipped: st.phase === 1, stock: st.stock, batch: batch(m) };
-      // 완성되면 빛
-      if (s.u && st.stock > 0) {
-        const a = 0.35 + Math.sin(t * 6) * 0.15;
-        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.6);
+      if (st.stock > 0) {
+        const a = 0.35 + Math.sin(t * 6) * 0.15, g = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.6);
         g.addColorStop(0, `rgba(255,210,110,${a})`); g.addColorStop(1, 'rgba(255,210,110,0)');
         ctx.fillStyle = g; ctx.fillRect(cx - w * 0.6, cy - w * 0.6, w * 1.2, w * 1.2);
       }
-      ART.station(ctx, m, cx, cy, w, h, state, t + i);
-      // 이름표
-      const labY = cy + h * 0.5 + 6;
-      if (!s.u) {
-        const cost = M(m).unlockCost, ok = S.coins >= cost;
-        pill(cx - 100, labY - 18, 200, 36, ok ? '#ff9a3c' : 'rgba(30,18,30,0.8)');
-        txt(mName(m), cx - 30, labY + 1, 19 * F * 0.85, ok ? '#3a1a08' : '#e9d7a6', 'center', 100);
-        ART.coin(ctx, cx + 32, labY, 10);
-        txt(fmt(cost), cx + 46, labY + 1, 20 * F * 0.85, ok ? '#3a1a08' : '#fff6e6', 'left');
-        if (ok) { ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.5; ART.sparkle(ctx, cx + 92, labY - 20, 9); ctx.globalAlpha = 1; }
-      } else {
-        pill(cx - 74, labY - 16, 148, 32, 'rgba(40,20,14,0.7)');
-        txt(mName(m) + '  ' + price(m), cx - 8, labY + 1, 19 * F * 0.85, '#fff6e6', 'center', 118);
-        ART.coin(ctx, cx + 60, labY, 9);
-      }
-      // 조리 진행 / 남은 개수 / 뒤집기
-      const bx = cx + w * 0.36, by = cy - h * 0.34;
-      if (s.u && st.cook >= 0 && !st.flipNeed) {
+      ART.station(ctx, m, cx, cy, w, h, { cooking: st.cook >= 0, flipped: st.phase === 1, stock: st.stock, batch: batch(m) }, t + i);
+      const labY = cy + h * 0.5 + 4;
+      pill(cx - 70, labY - 15, 140, 30, 'rgba(40,20,14,0.75)');
+      txt(mName(m) + '  ' + B.menus[m].price, cx - 8, labY + 1, 17 * F * 0.85, '#fff6e6', 'center', 110);
+      ART.coin(ctx, cx + 56, labY, 8);
+      const bx = cx + w * 0.38, by = cy - h * 0.36;
+      if (st.cook >= 0 && !st.flipNeed) {
         const p = st.cook / cookTime(m);
         ctx.fillStyle = 'rgba(20,10,20,0.75)'; ctx.beginPath(); ctx.arc(bx, by, 20, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#ffd37a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(bx, by, 14, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
       }
-      if (s.u && st.stock > 0) {
-        pill(bx - 28, by - 18, 56, 36, '#ffd37a');
-        txt('×' + st.stock, bx, by + 1, 24 * F * 0.85, '#3a1a08');
-      }
+      if (st.stock > 0) { pill(bx - 28, by - 18, 56, 36, '#ffd37a'); txt('×' + st.stock, bx, by + 1, 22 * F * 0.85, '#3a1a08'); }
       if (st.flipNeed) {
         const yy = cy - h * 0.55 - Math.abs(Math.sin(t * 6)) * 10;
         ctx.strokeStyle = '#ffd37a'; ctx.lineWidth = 6; ctx.lineCap = 'round';
@@ -705,180 +575,106 @@
         ctx.fillStyle = '#ffd37a'; ctx.beginPath(); ctx.moveTo(cx + 24, yy + 2); ctx.lineTo(cx + 26, yy + 18); ctx.lineTo(cx + 12, yy + 10); ctx.closePath(); ctx.fill();
         ctx.lineCap = 'butt';
       }
-      if (s.h) { // 알바생 모자
-        const hx = cx - w * 0.38, hy = cy - h * 0.36;
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx - 8, hy, 8, 0, 7); ctx.arc(hx, hy - 6, 10, 0, 7); ctx.arc(hx + 8, hy, 8, 0, 7); ctx.fill();
-        ctx.fillRect(hx - 10, hy, 20, 12);
-        if (st.cook >= 0 || st.stock > 0) { ctx.globalAlpha = 0.6 + Math.sin(t * 8) * 0.4; ART.sparkle(ctx, hx + 18, hy - 12, 6); ctx.globalAlpha = 1; }
-      }
-      hit(cx - w / 2, cy - h / 2 - 20, w, h + 50, () => tapStation(m));
-    }
+      hit(cx - w / 2, cy - h / 2 - 10, w, h + 40, () => enqueue({ k: 'st', m }));
+    });
   }
-
   function drawCustomerUI(t) {
     for (const c of G.customers) {
-      if (c.state !== 'wait' && c.state !== 'in') continue;
-      const s = L.slots[c.slot].s, topY = c.y - 165 * s;
-      // 말풍선
-      const n = c.items.length, bw = 30 + n * 52, bh = 60;
-      const by = topY - 14;
-      ctx.save(); ctx.translate(c.x, by); ctx.scale(Math.max(0.85, s) * (portrait ? 1.05 : 1), Math.max(0.85, s) * (portrait ? 1.05 : 1));
+      if (c.state !== 'wait' && c.state !== 'line' && c.state !== 'in') continue;
+      const p = spotOf(c); if (!p) continue;
+      const s = p.s, topY = c.y - 168 * s;
+      const n = c.items.length, bw = 30 + n * 52, bh = 60, by = topY - 14;
+      const k = Math.max(0.85, s) * (portrait ? 1.05 : 1);
+      ctx.save(); ctx.translate(c.x, by); ctx.scale(k, k);
+      if (c.state === 'line') ctx.globalAlpha = 0.75;
       ART.bubble(ctx, 0, 0, bw, bh);
       c.items.forEach((it, i) => {
         const ix = -bw / 2 + 41 + i * 52;
-        ctx.globalAlpha = it.done ? 0.3 : 1;
+        ctx.globalAlpha = it.done ? 0.3 : (c.state === 'line' ? 0.75 : 1);
         ART.food(ctx, it.m, ix, -bh / 2 + 2, 0.95);
         ctx.globalAlpha = 1;
         if (it.done) { ctx.strokeStyle = '#2fae5f'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ix - 10, -bh / 2); ctx.lineTo(ix - 2, -bh / 2 + 9); ctx.lineTo(ix + 13, -bh / 2 - 10); ctx.stroke(); ctx.lineCap = 'butt'; }
       });
-      if (c.pay > 1) { txt('×' + c.pay, bw / 2 + 4, -bh - 2, 22, '#ffd37a'); }
-      // 인내심
-      if (c.state === 'wait') {
-        const r = c.pat / c.maxPat;
-        pill(-bw / 2 + 8, 8, bw - 16, 10, 'rgba(0,0,0,0.45)');
-        if (r > 0) pill(-bw / 2 + 8, 8, Math.max(10, (bw - 16) * r), 10, r > 0.5 ? '#5fd37a' : r > 0.25 ? '#ffb03c' : '#ff5a4a');
-      }
+      if (c.pay > 1) txt('×' + c.pay, bw / 2 + 6, -bh - 2, 22, '#ffd37a');
+      if (c.state !== 'in') for (let h = 0; h < 3; h++) ART.heart(ctx, -22 + h * 22, 14, 8, h < c.hearts);
       ctx.restore();
-      if (c.state === 'wait') { const hw = 70 * Math.max(0.9, s); hit(c.x - hw, by - 80, hw * 2, c.y - by + 70, () => tapCustomer(c)); }
-      // 붙잡기 (광고)
-      if (c.type === 'gumiho' && c.state === 'wait' && S.night >= 2 && !c.held && c.pat / c.maxPat < 0.4 && c.pat > 0) {
-        const hw = 170 * F, hh = 46 * F, hx = c.x - hw / 2, hy = c.y - 40 * s - hh;
-        pill(hx, hy, hw, hh, '#ff9a3c');
-        txt(tr('hold'), hx + hw * 0.38, hy + hh / 2 + 1, 20 * F, '#3a1a08', 'center', hw * 0.6);
-        adTag(hx + hw - 32 * F, hy + hh / 2);
-        hit(hx, hy, hw, hh, () => rewarded(() => { c.held = true; c.pat = c.maxPat; SFX.happy(); }));
-      }
     }
   }
 
   function drawHUD(t) {
-    // 위 띠
     ctx.fillStyle = 'rgba(12,8,24,0.72)'; ctx.fillRect(0, 0, W, L.top);
-    // 돈
-    const pz = 1 + Math.max(0, G.hudPulse) * 0.8;
-    ctx.save(); ctx.translate(52, L.top / 2); ctx.scale(pz, pz); ART.coin(ctx, 0, 0, 18 * F); ctx.restore();
-    outlined(fmt(S.coins), 80 + 6 * F, L.top / 2 + 1, 32 * F, '#ffe27a', 'left');
-    // 밤 진행 막대
-    const nx = portrait ? 330 : W / 2 - 150, nw = portrait ? 230 : 300, ny = L.top / 2;
-    txt(G.phase === 'night' ? tr('night', { n: S.night }) : G.phase === 'closing' ? tr('closing') : tr('dawn'), nx + nw / 2, ny - 12 * F, 19 * F, '#fff6e6');
-    pill(nx, ny + 8 * F, nw, 12 * F, 'rgba(255,255,255,0.15)');
-    const p = Math.min(1, G.nightT / B.nightLength);
-    pill(nx, ny + 8 * F, Math.max(12 * F, nw * p), 12 * F, '#ff9a3c');
-    ctx.fillStyle = '#fff1c9'; ctx.beginPath(); ctx.arc(nx + nw * p, ny + 14 * F, 9 * F, 0, Math.PI * 2); ctx.fill();
-    // 소리, 설정
-    const gx = W - 40 * F, sx = W - 100 * F;
-    ART.iconSound(ctx, sx, L.top / 2, !S.muted);
-    hit(sx - 30, 0, 60, L.top, () => { S.muted = !S.muted; SFX.setMuted(S.muted); save(); });
+    // 스테이지 이름
+    outlined(tr('stage', { n: G.stageIdx + 1 }), 24, L.top / 2 + 1, 26 * F, '#ffe27a', 'left');
+    // 시간
+    const tx = portrait ? 250 : W / 2 - 160, tw = portrait ? 230 : 320, ty = L.top / 2;
+    const frac = Math.max(0, G.timeLeft / G.cfg.time), low = G.timeLeft < 10 && G.mode === 'play';
+    pill(tx, ty - 9 * F, tw, 18 * F, 'rgba(255,255,255,0.15)');
+    pill(tx, ty - 9 * F, Math.max(18 * F, tw * frac), 18 * F, low ? (Math.sin(t * 12) > 0 ? '#ff5a4a' : '#ff9a3c') : '#5fd37a');
+    txt(Math.ceil(G.timeLeft) + '', tx + tw + 30 * F, ty + 1, 24 * F, low ? '#ff8a7a' : '#fff6e6');
+    // 설정 (멈춤)
+    const gx = W - 40 * F;
     ART.iconGear(ctx, gx, L.top / 2);
-    hit(gx - 30, 0, 60, L.top, () => showSettings());
+    hit(gx - 34, 0, 68, L.top, () => showPause());
+    // 목표 막대 (별 3개)
+    const gb = L.goalBar, goals = G.cfg.goals, max = goals[2] * 1.08, gh = 22 * F;
+    const pz = 1 + Math.max(0, G.hudPulse) * 0.4;
+    ctx.fillStyle = 'rgba(20,10,30,0.8)'; ART.rr(ctx, gb.x - 60 * F, gb.y - 26 * F, gb.w + 84 * F, 52 * F, 26 * F); ctx.fill();
+    ctx.save(); ctx.translate(gb.x - 28 * F, gb.y); ctx.scale(pz, pz); ART.coin(ctx, 0, 0, 16 * F); ctx.restore();
+    pill(gb.x, gb.y - gh / 2, gb.w, gh, 'rgba(255,255,255,0.14)');
+    const fw = Math.min(1, G.earned / max) * gb.w;
+    if (fw > 0) pill(gb.x, gb.y - gh / 2, Math.max(gh, fw), gh, '#ffc94a');
+    goals.forEach((g, i) => { const x = gb.x + gb.w * g / max; ART.star(ctx, x, gb.y, 15 * F, G.earned >= g); });
+    outlined(fmt(G.earned), gb.x + 10, gb.y + 1, 18 * F, '#fff6e6', 'left');
+    // 콤보
+    if (G.combo >= 2 && G.t - G.lastAct <= B.comboWindow) {
+      const a = 1 - (G.t - G.lastAct) / B.comboWindow;
+      ctx.globalAlpha = 0.4 + a * 0.6;
+      outlined(tr('combo', { n: G.combo }), gb.x + gb.w + 10, gb.y - 38 * F, 22 * F, '#7fe0ff', 'right');
+      ctx.globalAlpha = 1;
+    }
     // PC 키 안내
-    if (!portrait && !G.usedTouch && S.night <= 2 && S.tut >= 1) txt(tr('keys_help'), W - 24, L.top + 20, 16, 'rgba(255,246,230,0.75)', 'right');
-    // 돈 2배 중
-    if (G.boostT > 0) {
-      const bx = portrait ? W / 2 : W / 2 + 190, by2 = L.top + 20;
-      const bt = Math.ceil(G.boostT), label = `${tr('tipjar_on')} ${Math.floor(bt / 60)}:${String(bt % 60).padStart(2, '0')}`;
-      pill(bx - 95 * F, by2, 190 * F, 34 * F, '#ffd37a'); txt(label, bx, by2 + 17 * F, 18 * F, '#3a1a08');
+    if (!portrait && !G.usedTouch && G.stageIdx <= 1) txt(tr('keys_help'), W - 24, L.top + 20, 16, 'rgba(255,246,230,0.75)', 'right');
+    // 스테이지 시작 안내
+    if (G.introT > 0 && G.mode === 'play') {
+      const a = Math.min(1, G.introT * 2, (3.2 - G.introT) * 4);
+      ctx.globalAlpha = a;
+      const bw2 = Math.min(W - 40, 760), by2 = portrait ? L.top + 90 : 150;
+      ctx.fillStyle = 'rgba(20,10,30,0.88)'; ART.rr(ctx, W / 2 - bw2 / 2, by2, bw2, 96 * F, 20); ctx.fill();
+      ctx.strokeStyle = '#ffd37a'; ctx.lineWidth = 3; ART.rr(ctx, W / 2 - bw2 / 2, by2, bw2, 96 * F, 20); ctx.stroke();
+      txt(tr('stage', { n: G.stageIdx + 1 }), W / 2, by2 + 28 * F, 26 * F, '#ffd37a');
+      txt(tr(G.cfg.intro), W / 2, by2 + 66 * F, 21 * F, '#fff6e6', 'center', bw2 - 40);
+      ctx.globalAlpha = 1;
     }
-
-    // 목표
-    if (S.tut >= 3) {
-      const gi = goalInfo(), g = L.goal;
-      const gh = 56 * F, pop = G.goalPop > 0 ? 1 + Math.sin(Math.min(1, G.goalPop) * Math.PI) * 0.06 : 1;
-      ctx.save(); ctx.translate(g.x, g.y); ctx.scale(pop, pop);
-      ctx.fillStyle = 'rgba(20,10,30,0.78)'; ART.rr(ctx, 0, 0, g.w, gh, 14); ctx.fill();
-      if (G.goalPop > 0) { ctx.strokeStyle = '#ffd37a'; ctx.lineWidth = 3; ART.rr(ctx, 0, 0, g.w, gh, 14); ctx.stroke(); }
-      pill(12, 10 * F, 64 * F, 22 * F, '#ff9a3c'); txt(tr('goal'), 12 + 32 * F, 21 * F + 1, 15 * F, '#3a1a08');
-      txt(gi.text, 24 + 64 * F, 21 * F + 1, 18 * F, '#fff6e6', 'left', g.w - 40 - 64 * F);
-      if (!gi.last) {
-        pill(12, 40 * F, g.w - 24, 8 * F, 'rgba(255,255,255,0.15)');
-        pill(12, 40 * F, Math.max(8 * F, (g.w - 24) * Math.min(1, gi.p)), 8 * F, gi.p >= 1 ? '#5fd37a' : '#ffd37a');
-      }
-      ctx.restore();
-    }
-
-    if (G.phase === 'dawn') return;
-    // 추천 업그레이드 버튼
-    const u = recommended();
-    if (u && (S.tut >= 1)) {
-      const r = L.rec, ok = S.coins >= u.cost;
-      const pul = ok ? 1 + Math.sin(t * 6) * 0.03 : 1;
-      ctx.save(); ctx.translate(r.x, r.y); ctx.scale(pul, pul);
-      if (ok) { ctx.shadowColor = '#ffb347'; ctx.shadowBlur = 24; }
-      ctx.fillStyle = ok ? '#ff9a3c' : '#4a3040'; ART.rr(ctx, -r.w / 2, -r.h / 2, r.w, r.h, 18); ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = ok ? '#ffbb6a' : '#5b3b4d'; ART.rr(ctx, -r.w / 2 + 6, -r.h / 2 + 5, r.w - 12, r.h * 0.42, 14); ctx.fill();
-      const ic = u.m ? u.m : null;
-      if (ic) ART.food(ctx, ic, -r.w / 2 + 44, 2, portrait ? 1.3 : 1);
-      else { ctx.drawImage(iconImgs[u.kind] || iconImgs.seat, -r.w / 2 + 14, -r.h / 2 + 4, r.h - 8, r.h - 8); }
-      txt(u.label, -r.w / 2 + 84 * (portrait ? 1.2 : 1), 1, 24 * F, ok ? '#3a1a08' : '#e6cfd6', 'left', r.w - 250 * (portrait ? 1.2 : 1));
-      pill(r.w / 2 - 140 * (portrait ? 1.25 : 1), -20 * F, 128 * (portrait ? 1.25 : 1), 40 * F, ok ? '#3a1a08' : 'rgba(0,0,0,0.35)');
-      ART.coin(ctx, r.w / 2 - 116 * (portrait ? 1.25 : 1), 0, 12 * F);
-      txt(fmt(u.cost), r.w / 2 - 96 * (portrait ? 1.25 : 1), 1, 22 * F, '#ffe27a', 'left');
-      ctx.restore();
-      hit(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, () => buyUpgrade(recommended()));
-    }
-    // 가게 키우기 버튼
-    if (S.tut >= 3) {
-      const r = L.shop;
-      ctx.fillStyle = '#c8322c'; ART.rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18); ctx.fill();
-      ctx.fillStyle = '#e24a3a'; ART.rr(ctx, r.x - r.w / 2 + 6, r.y - r.h / 2 + 5, r.w - 12, r.h * 0.42, 14); ctx.fill();
-      txt(tr('shop'), r.x, r.y + 1, 24 * F, '#fff6e6', 'center', r.w - 30);
-      hit(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, () => { SFX.tap(); openShop(); });
-    }
-    // 팁 항아리
-    if (S.tut >= 4 && G.phase === 'night') {
-      const j = L.jar;
-      ART.jar(ctx, j.x, j.y - 20, portrait ? 1.3 : 1, t, G.boostT > 0);
-      if (G.boostT <= 0) adTag(j.x, j.y - 6);
-      hit(j.x - 50, j.y - 100, 100, 100, () => { if (G.boostT > 0) return; rewarded(() => { G.boostT = B.tipJarSeconds; SFX.buy(); }); });
-    }
-    // 손님 부르기
-    const busy = G.customers.some(c => c.state === 'wait' || c.state === 'in');
-    if (S.tut >= 4 && G.phase === 'night' && !busy && G.rushLeft <= 0 && G.nightT > 3) {
-      const r = L.rush;
-      ctx.fillStyle = 'rgba(20,10,30,0.82)'; ART.rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, r.h / 2); ctx.fill();
-      ctx.strokeStyle = '#ffd37a'; ctx.lineWidth = 3; ART.rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, r.h / 2); ctx.stroke();
-      txt(tr('rush') + ' ×' + B.rushCount, r.x - 24 * F, r.y + 1, 22 * F, '#ffe27a', 'center', r.w - 110);
-      adTag(r.x + r.w / 2 - 44 * F, r.y);
-      hit(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, () => rewarded(() => { G.rushLeft = B.rushCount; G.rushT = 0; }));
+    if (G.mode === 'end') {
+      ctx.fillStyle = 'rgba(10,6,20,0.45)'; ctx.fillRect(0, 0, W, H);
+      outlined(G.endMsg, W / 2, H * 0.4, 56 * F, '#ffe27a');
     }
   }
 
   function drawTutorial(t) {
-    if (G.overlay) return;
-    let hx = null, hy = null;
-    const o = G.owner;
-    const guide = () => {
-      const c = G.customers.find(q => q.state === 'wait' && o.carry.some(m => custNeeds(q, m)));
-      if (c) { hx = c.x; hy = c.y - 40; return; }
-      if (o.cur || o.queue.length) return;
-      if (G.customers.some(q => q.state === 'wait')) { hx = L.stations[0]; hy = L.sY - 10; }
-    };
-    if (S.tut === 0) guide();
-    else if (S.tut === 1) {
-      const c0 = costP('tteok');
-      if (S.coins >= c0) { S.tut = 2; }
-      else if (G.served < 2) guide();
+    if (G.overlay || S.tut > 0 || G.stageIdx !== 0 || G.mode !== 'play') return;
+    const o = G.owner; let hx = null, hy = null;
+    const dirtyI = G.seats.findIndex(s => s.dirty);
+    if (dirtyI >= 0) { hx = L.seats[dirtyI].x; hy = L.counterY - 20; }
+    else {
+      const c = G.customers.find(q => q.state === 'wait' && o.carry.some(m => needs(q, m)));
+      if (c) { hx = c.x; hy = c.y - 40; }
+      else if (!o.cur && !o.queue.length && G.customers.some(q => q.state === 'wait' && q.items.some(it => !it.sent))) { hx = L.stations[0]; hy = L.sY - 10; }
     }
-    if (S.tut === 2) { hx = L.rec.x - L.rec.w * 0.15; hy = L.rec.y - 4; }
-    // 처음 뒤집기
-    if (hx == null && G.st.hotteok.flipNeed && !G.flipHinted && !S.menus.hotteok.h) { hx = L.stations[2]; hy = L.sY - 10; }
+    if (hx == null && G.st.hotteok && G.st.hotteok.flipNeed && !G.flipHinted) { hx = L.stations[G.cfg.menus.indexOf('hotteok')]; hy = L.sY - 10; }
     if (hx != null) ART.hand(ctx, hx + 10, hy + 20, t, portrait ? 1.4 : 1.2);
   }
 
   // ---------- 입력 ----------
   function toLogical(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left - offX) / scale, y: (e.clientY - r.top - offY) / scale }; }
   cv.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    SFX.unlock();
+    e.preventDefault(); SFX.unlock();
     if (e.pointerType === 'touch') G.usedTouch = true;
-    if (G.overlay || G.adPause) return;
+    if (G.overlay || G.adPause || G.mode !== 'play') return;
     const p = toLogical(e);
     for (let i = G.hits.length - 1; i >= 0; i--) {
       const h = G.hits[i];
-      if (p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h) {
-        h.fn(); return;
-      }
+      if (p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h) { h.fn(); return; }
     }
   });
   const keyDir = k => (k === 'arrowleft' || k === 'a') ? 'l' : (k === 'arrowright' || k === 'd') ? 'r' : null;
@@ -888,68 +684,53 @@
     if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
     SFX.unlock();
     const k = e.key.toLowerCase(), d = keyDir(k);
-    if (G.overlay || G.adPause) { G.keys.l = G.keys.r = false; return; }
-    if (d) { G.keys[d] = true; G.usedKeys = true; return; }
+    if (G.overlay || G.adPause || G.mode !== 'play') { G.keys.l = G.keys.r = false; return; }
+    if (d) { G.keys[d] = true; return; }
     if (e.repeat) return;
-    if (k === '1' || k === '2' || k === '3') tapStation(MENUS[+k - 1]);
-    else if (k === ' ' || k === 'enter' || k === 'arrowup' || k === 'arrowdown' || k === 'w' || k === 'e') { G.usedKeys = true; interact(); }
-    else if (k === 'u') buyUpgrade(recommended());
+    if (k >= '1' && k <= '4') { const m = G.cfg.menus[+k - 1]; if (m) enqueue({ k: 'st', m }); }
+    else if (k === ' ' || k === 'enter' || k === 'arrowup' || k === 'arrowdown' || k === 'w' || k === 'e') interact();
     else if (k === 'x' || k === 'q') dropCarry();
-    else if (k === 's' && S.tut >= 3) openShop();
+    else if (k === 'p') showPause();
     else if (k === 'm') { S.muted = !S.muted; SFX.setMuted(S.muted); save(); }
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (G.mode === 'play' && !G.overlay) showPause(); } });
   window.addEventListener('pagehide', save);
   window.addEventListener('resize', resize);
   document.addEventListener('contextmenu', e => e.preventDefault());
 
   // ---------- 반복 ----------
-  let last = performance.now(), saveT = 0, shopT = 0;
+  let last = performance.now();
   function frame(now) {
     let dt = (now - last) / 1000; last = now;
     if (dt > 0.1) dt = 0.1;
     G.t += dt;
-    const running = !G.adPause && !G.overlay;
+    const running = !G.adPause && !G.overlay && (G.mode === 'play' || G.mode === 'end');
     if (running) {
-      updateSpawns(dt); updateStations(dt); updateOwner(dt); updateCustomers(dt); updateNight(dt);
-      checkGoal();
+      if (G.mode === 'play') { updateSpawns(dt); updateStations(dt); updateOwner(dt); }
+      updateCustomers(dt); updateStage(dt);
     }
     updateFx(running ? dt : dt * 0.5);
-    if (G.overlay === 'shop') { shopT += dt; if (shopT > 0.4) { shopT = 0; const el = document.getElementById('shopCoins'); if (el && el.textContent !== fmt(S.coins)) renderShop(); } }
-    saveT += dt; if (saveT > 5) { saveT = 0; save(); }
     if (!window.__noDraw) draw();
     requestAnimationFrame(frame);
   }
 
   // ---------- 시작 ----------
-  const iconImgs = {};
   async function boot() {
     SDK.loadingStart();
+    G.cfg = B.stages[0];
     resize();
     await SDK.init();
     load();
-    const l = S.lang || ((SDK.locale || navigator.language || 'en').toLowerCase().startsWith('ko') ? 'ko' : 'en');
-    setLang(l);
+    setLang(S.lang || ((SDK.locale || navigator.language || 'en').toLowerCase().startsWith('ko') ? 'ko' : 'en'));
     SFX.muted = !!S.muted;
     try { await Promise.race([document.fonts.load('24px Jua'), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     makeIcons();
-    for (const k of ['seat', 'walk', 'tray']) { iconImgs[k] = new Image(); iconImgs[k].src = icons[k]; }
-    G.owner.x = L.stations[0];
-    // 다시 왔을 때 보상
-    const away = (Date.now() - (S.last || Date.now())) / 1000;
-    if (away > 60 && MENUS.some(m => S.menus[m].h)) {
-      const amt = Math.floor(offlineRate() * Math.min(away, B.offlineMaxSeconds));
-      if (amt > 0) showOffline(amt);
-    }
-    if (S.tut > 0 && S.tut < 4) S.tut = Math.max(1, Math.min(S.tut, 2));
-    G.spawnT = S.tut === 0 ? 0.8 : 1;
-    checkGoal();
     const ld = document.getElementById('loading'); if (ld) ld.remove();
     SDK.loadingStop();
-    if (!G.overlay) SDK.gameplayStart();
+    startStage(Math.min(S.unlocked, B.stages.length - 1));
     last = performance.now();
     requestAnimationFrame(frame);
   }
-  window.__mss = { G, S: () => S, L: () => L, tapStation, tapCustomer, enqueue, buyUpgrade, recommended, upgrades, openShop, get W() { return W; }, get H() { return H; } };
+  window.__mss = { G, S: () => S, L: () => L, enqueue, startStage, get W() { return W; }, get H() { return H; } };
   boot();
 })();
