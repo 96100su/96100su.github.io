@@ -275,7 +275,8 @@
       ctx.fillStyle = 'rgba(255,220,160,0.4)'; rr(ctx, cx - w * 0.36, cy - h * 0.12, w * 0.5, h * 0.08, 4); ctx.fill();
       // 칸막이
       ctx.fillStyle = '#8a939c'; ctx.fillRect(cx - 2, cy - h * 0.16, 4, h * 0.44);
-      for (let i = 0; i < 6; i++) {
+      const nSk = Math.min(6, st.stock || 0); // 남은 만큼만 꽂혀 있어요
+      for (let i = 0; i < nSk; i++) {
         const x = cx - w * 0.3 + (i % 3) * w * 0.12 + (i > 2 ? w * 0.36 : 0);
         ctx.save(); ctx.translate(x, cy + h * 0.04); ctx.rotate(-0.25 + (i % 2) * 0.2);
         ART.food(ctx, 'eomuk', 0, -h * 0.12, 0.85 * s); ctx.restore();

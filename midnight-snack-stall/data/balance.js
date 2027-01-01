@@ -4,7 +4,7 @@ window.BALANCE = {
   // 메뉴: cook=굽는 시간(초), batch=한 번에 만드는 수, flip=중간에 뒤집기
   menus: {
     tteok:   { price: 6, cook: 1.5, batch: 1, flip: false },
-    eomuk:   { price: 7, cook: 2.6, batch: 3, flip: false },
+    eomuk:   { price: 7, cook: 2.6, batch: 5, flip: false, self: true },
     sikhye:  { price: 4, cook: 0.7, batch: 1, flip: false },
     hotteok: { price: 10, cook: 1.2, batch: 2, flip: true }
   },

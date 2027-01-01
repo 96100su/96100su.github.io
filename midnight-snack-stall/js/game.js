@@ -59,18 +59,19 @@
     const menus = cfg.menus, nS = menus.length, nSeat = cfg.seats;
     if (!portrait) {
       const sW = nS >= 4 ? 210 : 240, step = Math.min(290, (W - 200) / nS);
-      L = { top: 66, canopyY: 92, groundY: 330, counterY: 445, sY: 555, sW, sH: 118, ownerY: 560,
+      L = { top: 66, hudY: 33, canopyY: 92, groundY: 330, counterY: 445, sY: 555, sW, sH: 118, ownerY: 560,
         goalBar: { x: W / 2 - 260, y: 672, w: 520 } };
-      L.stations = menus.map((m, i) => W / 2 + (i - (nS - 1) / 2) * step);
+      L.stations = menus.map((m, i) => W / 2 + (i - (nS - 1) / 2) * step); L.step = step;
       const x0 = 190, x1 = W - 270, seatStep = nSeat > 1 ? (x1 - x0) / (nSeat - 1) : 0;
       L.seats = Array.from({ length: nSeat }, (_, i) => ({ x: nSeat > 1 ? x0 + i * seatStep : W / 2, y: 452, s: 1.08 }));
       L.line = [{ x: W - 130, y: 420, s: 0.9 }, { x: W - 50, y: 410, s: 0.86 }];
     } else {
-      const e = H - 1280, d = e * 0.75;
-      const sW = nS >= 4 ? 158 : 200, step = (W - 40) / nS;
-      L = { top: 84, canopyY: 108, groundY: 430 + e * 0.4, counterY: 660 + d, sY: 800 + d, sW, sH: nS >= 4 ? 118 : 132, ownerY: 805 + d,
-        goalBar: { x: 110, y: 985 + d, w: 560 } };
-      L.stations = menus.map((m, i) => 20 + step * (i + 0.5));
+      // 위는 시간·목표 두 줄, 굽는 자리는 엄지가 닿는 아래쪽
+      const d = H - 1010;
+      const sW = nS >= 4 ? 166 : 206, step = (W - 30) / nS;
+      L = { top: 146, hudY: 42, canopyY: 170, groundY: 430 + d, counterY: 660 + d, sY: 800 + d, sW, sH: nS >= 4 ? 126 : 140, ownerY: 805 + d,
+        goalBar: { x: 110, y: 106, w: 560 } };
+      L.stations = menus.map((m, i) => 15 + step * (i + 0.5)); L.step = step;
       const front = [{ x: 140, y: 676 + d, s: 1.1 }, { x: 360, y: 676 + d, s: 1.1 }, { x: 580, y: 676 + d, s: 1.1 }];
       const back = [{ x: 250, y: 540 + d, s: 0.9 }, { x: 470, y: 540 + d, s: 0.9 }];
       L.seats = front.concat(back).slice(0, nSeat);
@@ -104,7 +105,7 @@
     t: 0, stageIdx: 0, cfg: null, mode: 'play', timeLeft: 60, spawned: 0, spawnT: 0.8, customers: [], seats: [], st: {},
     owner: { x: 300, queue: [], cur: null, carry: [], busyT: 0, walking: false, dir: 1, face: 'down', faceT: 0 },
     keys: { l: false, r: false }, fx: [], flyers: [], coinsFly: [], earned: 0, served: 0, lost: 0, combo: 0, lastAct: -9,
-    introT: 0, endT: 0, endMsg: '', overlay: null, adPause: false, paused: false, hits: [], nextId: 1, shake: {}, hudPulse: 0,
+    introT: 0, endT: 0, endMsg: '', overlay: null, taps: [], press: {}, adPause: false, paused: false, hits: [], nextId: 1, shake: {}, hudPulse: 0,
     toast: null, usedTouch: false, doubled: false, flipHinted: false
   };
 
@@ -165,6 +166,7 @@
         const r = c.pat / c.maxPat;
         c.hearts = Math.ceil(r * 3);
         c.mood = r < 0.3 ? 'angry' : 'base';
+        if (c.state === 'wait') selfServe(c, dt);
         if (c.pat <= 0 && !c.items.some(it => it.sent && !it.done)) leave(c, true);
         else if (c.state === 'wait' && c.items.every(it => it.done)) { c.state = 'eat'; c.eatT = B.customers[c.type].eat; c.mood = 'happy'; SFX.happy(); }
       } else if (c.state === 'eat') {
@@ -180,6 +182,16 @@
       }
     }
     G.customers = G.customers.filter(c => !(c.state === 'out' && (c.x < -140 || c.x > W + 140)));
+  }
+  function selfServe(c, dt) {
+    c.selfT = (c.selfT || 0) + dt; if (c.selfT < 0.5) return;
+    for (const it of c.items) {
+      if (it.sent || !B.menus[it.m].self) continue;
+      const st = G.st[it.m]; if (!st || st.stock <= 0) continue;
+      st.stock--; it.sent = true; c.selfT = 0.15;
+      G.flyers.push({ m: it.m, x0: L.stations[G.cfg.menus.indexOf(it.m)], y0: L.sY - L.sH * 0.3, c, it, t: 0, dur: 0.45 });
+      SFX.serve(); return;
+    }
   }
   function leave(c, angry) {
     if (c.seat != null) G.seats[c.seat].c = null;
@@ -197,7 +209,7 @@
   }
 
   // ---------- 조리 ----------
-  function startCook(m) { const st = G.st[m]; if (st.cook >= 0 || st.stock > 0) return; st.cook = 0; st.phase = 0; st.flipNeed = false; SFX.sizzle(); }
+  function startCook(m) { const st = G.st[m]; if (st.cook >= 0 || (B.menus[m].self ? st.stock >= batch(m) : st.stock > 0)) return; st.cook = 0; st.phase = 0; st.flipNeed = false; SFX.sizzle(); }
   function updateStations(dt) {
     for (const m of G.cfg.menus) {
       const st = G.st[m];
@@ -205,17 +217,23 @@
         st.cook += dt;
         if (st.cook >= cookTime(m)) {
           if (B.menus[m].flip && st.phase === 0) { st.flipNeed = true; st.cook = cookTime(m); }
-          else { st.cook = -1; st.phase = 0; st.stock = batch(m); SFX.ding(); }
+          else { st.cook = -1; st.phase = 0; st.stock = batch(m); SFX.ding(); if (B.menus[m].self) G.shake[m] = 0.25; }
         }
       }
     }
   }
 
   // ---------- 사장님 ----------
-  function enqueue(a) { const o = G.owner; if (o.queue.length >= B.owner.queueMax) { SFX.nope(); return; } o.queue.push(a); SFX.tap(); }
+  const PRESS = 0.16;
+  function enqueue(a) { const o = G.owner; if (o.queue.length >= B.owner.queueMax) { SFX.nope(); return false; } o.queue.push(a); SFX.tap(); G.press[a.k === 'st' ? 'st' + a.m : 'seat' + a.i] = PRESS; return true; }
   function dropCarry() { const o = G.owner; if (!o.carry.length) return; o.carry.length = 0; SFX.flip(); floatText(o.x, L.ownerY - 170, '×', '#ff8a7a'); }
   function stationAct(m, canWait) {
     const st = G.st[m], o = G.owner;
+    if (B.menus[m].self) { // 어묵은 손님이 알아서 집어 먹어요. 사장님은 통만 채워요
+      if (st.cook < 0 && st.stock < batch(m)) startCook(m);
+      else if (st.cook < 0) { floatText(L.stations[G.cfg.menus.indexOf(m)], L.sY - L.sH * 0.7, tr('self_full'), '#7fe0ff'); SFX.nope(); }
+      return 'done';
+    }
     if (st.flipNeed) { st.flipNeed = false; st.phase = 1; st.cook = 0; SFX.flip(); G.flipHinted = true; return canWait ? 'wait' : 'done'; }
     if (st.stock > 0) {
       const free = trayCap() - o.carry.length;
@@ -339,6 +357,8 @@
     for (const k of G.coinsFly) { k.t += dt; if (k.t >= k.dur && !k.done) { k.done = true; G.hudPulse = 0.25; if (!pinged) { SFX.coin(); pinged = true; } } }
     G.coinsFly = G.coinsFly.filter(k => !k.done);
     for (const m in G.shake) { G.shake[m] -= dt; if (G.shake[m] <= 0) delete G.shake[m]; }
+    for (const k in G.press) { G.press[k] -= dt; if (G.press[k] <= 0) delete G.press[k]; }
+    G.taps.forEach(p => { p.t += dt; }); G.taps = G.taps.filter(p => p.t < 0.4);
     if (G.hudPulse > 0) G.hudPulse -= dt;
     if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
   }
@@ -389,14 +409,18 @@
       <div class="stats"><div><small>${esc(tr('res_coins'))}</small><b>${coinImg()}${fmt(G.doubled ? G.earned * 2 : G.earned)}</b></div><div><small>${esc(tr('res_served'))}</small><b>${G.served}</b></div><div><small>${esc(tr('res_left'))}</small><b>${G.lost}</b></div></div>
       ${G.earned > 0 && !G.doubled ? `<button class="big ad" data-act="double">${esc(tr('res_double'))} <em>${esc(tr('ad_tag'))}</em></button>` : ''}
       ${hasNext ? `<button class="big go" data-act="next">${esc(tr('res_next'))}</button>` : ''}
-      <div class="row2"><button class="big mid" data-act="retry">${esc(tr('res_retry'))}</button><button class="big shopb" data-act="menu">${esc(tr('res_shop'))}</button></div></div>`;
+      ${canUp() && !S.upHint ? `<div class="hint">${esc(tr('up_hint'))}</div>` : ''}
+      <div class="row2"><button class="big mid" data-act="retry">${esc(tr('res_retry'))}</button><button class="big shopb${canBuy() ? ' dot' : ''}" data-act="upmenu">${esc(tr('res_up'))}</button></div></div>`;
   }
 
+  const canUp = () => Object.keys(U).some(k => upCost(k) != null && S.coins >= upCost(k));
+  const canDeco = () => SLOTS.some(k => S.deco[k] < 0 && starsFree() >= B.deco[k].cost);
+  const canBuy = () => canUp() || canDeco();
   let menuTab = 'stages';
   function showMenu(tab) {
     if (tab) menuTab = tab;
     openOverlay('menu'); SDK.gameplayStop();
-    const tabs = ['stages', 'deco', 'up'].map(k => `<button class="tab${menuTab === k ? ' sel' : ''}" data-tab="${k}">${esc(tr('tab_' + k))}</button>`).join('');
+    const tabs = ['stages', 'deco', 'up'].map(k => `<button class="tab${menuTab === k ? ' sel' : ''}${(k === 'up' && canUp()) || (k === 'deco' && canDeco()) ? ' dot' : ''}" data-tab="${k}">${esc(tr('tab_' + k))}</button>`).join('');
     let body = '';
     if (menuTab === 'stages') {
       body = '<div class="grid">' + B.stages.map((st, i) => {
@@ -450,6 +474,7 @@
     if (a === 'next') { const n = G.stageIdx + 1; if (n >= 3) SDK.ad('midgame', () => startStage(n)); else startStage(n); }
     else if (a === 'retry') { startStage(G.stageIdx); }
     else if (a === 'menu') { showMenu('stages'); }
+    else if (a === 'upmenu') { SFX.tap(); if (!S.upHint) { S.upHint = 1; save(); } showMenu(canUp() || !canDeco() ? 'up' : 'deco'); }
     else if (a === 'playnext') { startStage(Math.min(S.unlocked, B.stages.length - 1)); }
     else if (a === 'double') { b.disabled = true; rewarded(() => { S.coins += G.earned; G.doubled = true; SFX.buy(); save(); showResult(); }); }
     else if (a === 'resume') { closeOverlay(); SDK.gameplayStart(); }
@@ -500,6 +525,7 @@
     G.seats.forEach((seat, i) => {
       const p = L.seats[i];
       if (seat.dirty) ART.dirty(ctx, p.x, L.counterY - 4, t + i, portrait ? 1.3 : 1.15);
+      const sp = G.press['seat' + i]; if (sp) { const q = sp / PRESS; ctx.strokeStyle = `rgba(255,211,122,${q})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.ellipse(p.x, L.counterY + 4, 70 * p.s * (1.25 - q * 0.25), 18 * p.s, 0, 0, Math.PI * 2); ctx.stroke(); }
       hit(p.x - 75 * p.s, p.y - 230 * p.s, 150 * p.s, 230 * p.s + (L.counterY - p.y) + 20, () => enqueue({ k: 'seat', i }));
     });
     drawOwner(t);
@@ -518,6 +544,10 @@
       ART.coin(ctx, k.x0 + (tx - k.x0) * e, k.y0 + (ty - k.y0) * e - Math.sin(p * Math.PI) * 80, 11);
     }
     for (const f of G.fx) { const p = f.t / f.life; ctx.globalAlpha = 1 - p * p; outlined(f.text, f.x, f.y - p * 50, 30 * F, f.col); ctx.globalAlpha = 1; }
+    for (const r of G.taps) { // 누른 자리에 동그라미
+      const q = r.t / 0.4; ctx.globalAlpha = (1 - q) * (r.ok ? 0.9 : 0.45); ctx.strokeStyle = r.ok ? '#ffd37a' : '#ffffff'; ctx.lineWidth = (r.ok ? 7 : 4) * (1 - q * 0.6);
+      ctx.beginPath(); ctx.arc(r.x, r.y, (r.ok ? 16 : 12) + q * (r.ok ? 46 : 26), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     drawQueue();
     drawHUD(t);
     drawTutorial(t);
@@ -535,7 +565,7 @@
   function drawOwner(t) {
     const o = G.owner, s = portrait ? 1.15 : 1.05, carrying = o.carry.length > 0;
     ART.owner(ctx, o.x, L.ownerY, s, o.face, t, o.walking, o.dir, carrying);
-    hit(o.x - 40, L.ownerY - 165 * s, 80, 70 * s, () => dropCarry());
+    if (carrying) G.hits.unshift({ x: o.x - 40, y: L.ownerY - 200 * s, w: 80, h: 60 * s, fn: () => dropCarry() }); // 손님 자리를 누르려던 손가락이 쟁반을 버리지 않게 가장 나중에 봐요
     if (carrying) {
       const ty = L.ownerY - 176 * s;
       ART.tray(ctx, o.x, ty + 14, 0.9 + o.carry.length * 0.12);
@@ -559,12 +589,23 @@
       const st = G.st[m];
       let cx = L.stations[i]; const cy = L.sY, w = L.sW, h = L.sH;
       if (G.shake[m]) cx += Math.sin(G.shake[m] * 60) * 6;
-      if (st.stock > 0) {
+      if (st.stock > 0 && !B.menus[m].self) {
         const a = 0.35 + Math.sin(t * 6) * 0.15, g = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.6);
         g.addColorStop(0, `rgba(255,210,110,${a})`); g.addColorStop(1, 'rgba(255,210,110,0)');
         ctx.fillStyle = g; ctx.fillRect(cx - w * 0.6, cy - w * 0.6, w * 1.2, w * 1.2);
       }
+      const self = B.menus[m].self, pr = G.press['st' + m];
+      if (pr) { const q = Math.sin(Math.PI * (1 - pr / PRESS)); ctx.save(); ctx.translate(cx, cy + h / 2); ctx.scale(1 + 0.07 * q, 1 - 0.11 * q); ctx.translate(-cx, -cy - h / 2); }
       ART.station(ctx, m, cx, cy, w, h, { cooking: st.cook >= 0, flipped: st.phase === 1, stock: st.stock, batch: batch(m) }, t + i);
+      if (pr) { ctx.globalAlpha = 0.25 * (pr / PRESS); ctx.fillStyle = '#fff3c4'; ART.rr(ctx, cx - w / 2, cy - h / 2, w, h, 18); ctx.fill(); ctx.globalAlpha = 1; ctx.restore(); }
+      if (self) {
+        const k = F * 0.85;
+        pill(cx - 32 * k, cy - h * 0.62, 64 * k, 26 * k, '#7fe0ff'); txt(tr('self_tag'), cx, cy - h * 0.62 + 13 * k, 16 * k, '#10304a');
+        if (st.stock <= 0 && st.cook < 0 && G.customers.some(c => needs(c, m))) {
+          const a = 0.55 + Math.sin(t * 8) * 0.35; ctx.strokeStyle = `rgba(255,90,74,${a})`; ctx.lineWidth = 6; ART.rr(ctx, cx - w / 2 - 4, cy - h / 2 - 4, w + 8, h + 8, 20); ctx.stroke();
+          outlined(tr('empty'), cx, cy - h * 0.62 - 24 - Math.abs(Math.sin(t * 5)) * 6, 24 * k, '#ff8a7a');
+        }
+      }
       const labY = cy + h * 0.5 + 4;
       pill(cx - 70, labY - 15, 140, 30, 'rgba(40,20,14,0.75)');
       txt(mName(m) + '  ' + B.menus[m].price, cx - 8, labY + 1, 17 * F * 0.85, '#fff6e6', 'center', 110);
@@ -583,7 +624,7 @@
         ctx.fillStyle = '#ffd37a'; ctx.beginPath(); ctx.moveTo(cx + 24, yy + 2); ctx.lineTo(cx + 26, yy + 18); ctx.lineTo(cx + 12, yy + 10); ctx.closePath(); ctx.fill();
         ctx.lineCap = 'butt';
       }
-      hit(cx - w / 2, cy - h / 2 - 10, w, h + 40, () => enqueue({ k: 'st', m }));
+      const hw = Math.max(w, Math.min(L.step, w * 1.25)), hy = cy - h / 2 - 16; hit(cx - hw / 2, hy, hw, portrait ? H - hy : h + 50, () => enqueue({ k: 'st', m }));
     });
   }
   function drawCustomerUI(t) {
@@ -612,16 +653,16 @@
   function drawHUD(t) {
     ctx.fillStyle = 'rgba(12,8,24,0.72)'; ctx.fillRect(0, 0, W, L.top);
     // 스테이지 이름
-    outlined(tr('stage', { n: G.stageIdx + 1 }), 24, L.top / 2 + 1, 26 * F, '#ffe27a', 'left');
+    outlined(tr('stage', { n: G.stageIdx + 1 }), 24, L.hudY + 1, 26 * F, '#ffe27a', 'left');
     // 시간
-    const tx = portrait ? 250 : W / 2 - 160, tw = portrait ? 230 : 320, ty = L.top / 2;
+    const tx = portrait ? 250 : W / 2 - 160, tw = portrait ? 230 : 320, ty = L.hudY;
     const frac = Math.max(0, G.timeLeft / G.cfg.time), low = G.timeLeft < 10 && G.mode === 'play';
     pill(tx, ty - 9 * F, tw, 18 * F, 'rgba(255,255,255,0.15)');
     pill(tx, ty - 9 * F, Math.max(18 * F, tw * frac), 18 * F, low ? (Math.sin(t * 12) > 0 ? '#ff5a4a' : '#ff9a3c') : '#5fd37a');
     txt(Math.ceil(G.timeLeft) + '', tx + tw + 30 * F, ty + 1, 24 * F, low ? '#ff8a7a' : '#fff6e6');
     // 설정 (멈춤)
     const gx = W - 40 * F;
-    ART.iconGear(ctx, gx, L.top / 2);
+    ART.iconGear(ctx, gx, L.hudY);
     hit(gx - 34, 0, 68, L.top, () => showPause());
     // 목표 막대 (별 3개)
     const gb = L.goalBar, goals = G.cfg.goals, max = goals[2] * 1.08, gh = 22 * F;
@@ -637,7 +678,8 @@
     if (G.combo >= 2 && G.t - G.lastAct <= B.comboWindow) {
       const a = 1 - (G.t - G.lastAct) / B.comboWindow;
       ctx.globalAlpha = 0.4 + a * 0.6;
-      outlined(tr('combo', { n: G.combo }), gb.x + gb.w + 10, gb.y - 38 * F, 22 * F, '#7fe0ff', 'right');
+      if (portrait) outlined(tr('combo', { n: G.combo }), W - 24, L.top + 34, 26 * F, '#7fe0ff', 'right');
+      else outlined(tr('combo', { n: G.combo }), gb.x + gb.w + 10, gb.y - 38 * F, 22 * F, '#7fe0ff', 'right');
       ctx.globalAlpha = 1;
     }
     // PC 키 안내
@@ -660,7 +702,9 @@
   }
 
   function drawTutorial(t) {
-    if (G.overlay || S.tut > 0 || G.stageIdx !== 0 || G.mode !== 'play') return;
+    if (G.overlay || G.mode !== 'play') return;
+    if (G.stageIdx === 1 && G.st.eomuk && G.st.eomuk.stock <= 0 && G.st.eomuk.cook < 0 && G.customers.some(c => needs(c, 'eomuk'))) { ART.hand(ctx, L.stations[G.cfg.menus.indexOf('eomuk')] + 10, L.sY + 10, t, portrait ? 1.4 : 1.2); return; }
+    if (S.tut > 0 || G.stageIdx !== 0) return;
     const o = G.owner; let hx = null, hy = null;
     const dirtyI = G.seats.findIndex(s => s.dirty);
     if (dirtyI >= 0) { hx = L.seats[dirtyI].x; hy = L.counterY - 20; }
@@ -682,8 +726,13 @@
     const p = toLogical(e);
     for (let i = G.hits.length - 1; i >= 0; i--) {
       const h = G.hits[i];
-      if (p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h) { h.fn(); return; }
+      if (p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h) {
+        const ok = h.fn() !== false; G.taps.push({ x: p.x, y: p.y, t: 0, ok });
+        if (ok && e.pointerType === 'touch' && navigator.vibrate && !S.muted) { try { navigator.vibrate(12); } catch (err) {} }
+        return;
+      }
     }
+    G.taps.push({ x: p.x, y: p.y, t: 0, ok: false });
   });
   const keyDir = k => (k === 'arrowleft' || k === 'a') ? 'l' : (k === 'arrowright' || k === 'd') ? 'r' : null;
   window.addEventListener('keyup', e => { const d = keyDir(e.key.toLowerCase()); if (d) G.keys[d] = false; });
