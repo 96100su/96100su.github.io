@@ -15,7 +15,7 @@ window.BALANCE = {
     seed:   { menu: 'hotteok', price: 4 }
   },
   // 장사 준비: time=준비 시간(초), 떡볶이 한 판=panServings그릇(최대 maxPans판), 어묵 꼬치 최대 skewerMax, 호떡 반죽 최대 doughMax(반죽 하나=한 번 굽기), doughMake=장사 중 반죽 새로 만드는 시간
-  prep: { time: 20, panServings: 2, maxPans: 3, skewerMax: 10, doughMax: 6, doughMake: 1.4 },
+  prep: { time: 25, panServings: 2, perfectBonus: 1, maxPans: 3, skewerMax: 10, doughMax: 6, doughMake: 1.4 }, // 양념 완벽하면 한 판에 +1그릇
   burnTime: 8,           // 다 익은 호떡을 이 시간(초) 넘게 두면 타요
   badPay: 0.5,           // 주문과 다른 걸 주면 이만큼만 받아요
   // 손님: pay=값 배수, patience=기다리는 시간(초), items=주문 수, eat=먹는 시간
