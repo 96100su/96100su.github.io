@@ -118,7 +118,8 @@
   function startStage(i) {
     G.stageIdx = i; G.cfg = B.stages[i];
     G.timeLeft = G.cfg.time; G.spawned = 0; G.spawnT = 0.8; G.customers = []; G.fx = []; G.flyers = []; G.coinsFly = [];
-    G.earned = 0; G.served = 0; G.lost = 0; G.combo = 0; G.lastAct = -9; G.introT = 3.2; G.endT = 0; G.endMsg = ''; G.mode = 'play'; G.doubled = false;
+    G.earned = 0; G.served = 0; G.lost = 0; G.combo = 0; G.lastAct = -9; G.introT = 0; G.endT = 0; G.endMsg = ''; G.mode = 'prep'; G.doubled = false; G.dough = 0;
+    G.prep = { t: B.prep.time, pans: 0, panStep: 0, skewers: 0, dough: 0, doughHalf: false, acts: 0, shake: {} };
     G.seats = Array.from({ length: G.cfg.seats }, () => ({ c: null, dirty: 0 }));
     G.st = {}; G.cfg.menus.forEach(m => { G.st[m] = { stock: 0, cook: -1, phase: 0, flipNeed: false, tp: null, readyT: 0 }; });
     Object.assign(G.owner, { queue: [], cur: null, carry: [], busyT: 0, walking: false, face: 'down' });
@@ -127,6 +128,30 @@
     G.owner.x = L.stations[0];
     SDK.gameplayStart();
   }
+  // ---------- 장사 준비 (스테이지 전 20초) ----------
+  const prepJobs = () => ['pan', 'skewer', 'dough'].filter(j => G.cfg.menus.includes({ pan: 'tteok', skewer: 'eomuk', dough: 'hotteok' }[j]));
+  const PAN_STEPS = ['rice', 'sauce', 'stir'];
+  function prepNext(job) { const P = G.prep; return job === 'pan' ? (P.pans >= B.prep.maxPans ? null : PAN_STEPS[P.panStep]) : job === 'skewer' ? (P.skewers >= B.prep.skewerMax ? null : 'skewer') : (P.dough >= B.prep.doughMax ? null : (P.doughHalf ? 'fill' : 'ball')); }
+  function prepAct(job, btn) {
+    const P = G.prep; if (!P || G.mode !== 'prep') return false;
+    const want = prepNext(job);
+    if (!want) { SFX.nope(); return false; }
+    if (btn !== want) { SFX.nope(); P.shake[job] = 0.3; return false; }
+    P.acts++; G.press['prep' + job + btn] = PRESS; SFX.tap();
+    if (job === 'pan') { P.panStep++; if (P.panStep >= PAN_STEPS.length) { P.panStep = 0; P.pans++; SFX.ding(); } else SFX.sizzle(); }
+    else if (job === 'skewer') { P.skewers++; SFX.serve(); }
+    else { if (btn === 'ball') P.doughHalf = true; else { P.doughHalf = false; P.dough++; SFX.serve(); } }
+    buzz(10); return true;
+  }
+  function endPrep() {
+    const P = G.prep; if (!P || G.mode !== 'prep') return;
+    if (G.st.tteok) { G.st.tteok.stock = P.pans * B.prep.panServings; G.st.tteok.touched = true; }
+    if (G.st.eomuk) G.st.eomuk.stock = P.skewers;
+    G.dough = P.dough;
+    if (!S.prepTut) { S.prepTut = 1; save(); }
+    G.mode = 'play'; G.introT = 3.2; G.prep = null; SFX.bell();
+  }
+  function updatePrep(dt) { const P = G.prep; P.t -= dt; for (const k in P.shake) { P.shake[k] -= dt; if (P.shake[k] <= 0) delete P.shake[k]; } if (P.t <= 0) endPrep(); }
 
   // ---------- 손님 ----------
   function spotOf(c) { return c.seat != null ? L.seats[c.seat] : L.line[c.line]; }
@@ -222,10 +247,18 @@
   }
 
   // ---------- 조리 ----------
-  function startCook(m, tp) { const st = G.st[m]; if (st.cook >= 0 || (B.menus[m].self ? st.stock >= batch(m) : st.stock > 0)) return; st.cook = 0; st.phase = 0; st.flipNeed = false; st.tp = tp || null; st.readyT = 0; SFX.sizzle(); }
+  function startCook(m, tp) {
+    const st = G.st[m]; if (st.cook >= 0 || st.knead > 0 || (B.menus[m].self ? st.stock >= batch(m) : st.stock > 0)) return;
+    if (B.menus[m].dough) { // 호떡: 준비한 반죽이 있으면 바로 튀기고, 없으면 반죽부터 만들어요
+      if (G.dough > 0) G.dough--;
+      else { st.knead = B.prep.doughMake; st.pendingTp = tp || null; SFX.tap(); return; }
+    }
+    st.cook = 0; st.phase = 0; st.flipNeed = false; st.tp = tp || null; st.readyT = 0; SFX.sizzle();
+  }
   function updateStations(dt) {
     for (const m of G.cfg.menus) {
       const st = G.st[m];
+      if (st.knead > 0) { st.knead -= dt; if (st.knead <= 0) { st.knead = 0; st.cook = 0; st.phase = 0; st.flipNeed = false; st.tp = st.pendingTp || null; st.readyT = 0; SFX.sizzle(); } }
       if (st.cook >= 0 && !st.flipNeed) {
         st.cook += dt;
         if (st.cook >= cookTime(m)) {
@@ -254,6 +287,10 @@
   function dropCarry() { const o = G.owner; if (!o.carry.length) return; o.carry.length = 0; SFX.flip(); floatText(o.x, L.ownerY - 170, '×', '#ff8a7a'); }
   function stationAct(m, canWait, tp) {
     const st = G.st[m], o = G.owner;
+    if (B.menus[m].pour) { // 식혜는 찬 음료: 항아리에서 바로 따라요
+      if (trayCap() - o.carry.length <= 0) { floatText(o.x, L.ownerY - 170, tr('full'), '#ffb03c'); SFX.nope(); return 'done'; }
+      o.carry.push({ m, tp: null }); SFX.pour ? SFX.pour() : SFX.serve(); G.shake[m] = 0.15; return 'done';
+    }
     if (tp) { // 재료 넣기: 굽는 중이거나 다 익은 것에 넣고, 비었으면 재료 넣고 새로 구워요
       if (st.cook >= 0 || st.stock > 0) { if (st.tp !== tp) { st.tp = tp; SFX.serve(); floatText(L.sx[m], L.sy[m] - L.sh[m] * 0.75, tr('top_added', { t: tr('top_' + tp) }), '#ffe27a'); } }
       else { startCook(m, tp); return canWait ? 'wait' : 'done'; }
@@ -632,6 +669,7 @@
     drawHUD(t);
     drawTutorial(t);
     drawCoach(t);
+    drawPrep(t);
     if (G.toast) {
       ctx.globalAlpha = Math.min(1, G.toast.t * 3);
       ctx.font = `${Math.round(20 * F)}px ${FONT}`;
@@ -709,6 +747,13 @@
         if (burning) for (let k = 0; k < 3; k++) { const q = (t * 0.8 + k / 3) % 1; ctx.fillStyle = `rgba(90,90,90,${0.5 * (1 - q)})`; ctx.beginPath(); ctx.arc(cx - 20 + k * 20, cy - h * 0.2 - q * 40, 8 + q * 10, 0, Math.PI * 2); ctx.fill(); }
       }
       const bx = cx + w * 0.38, by = cy - h * 0.36;
+      if (st.knead > 0) {
+        const p = 1 - st.knead / B.prep.doughMake;
+        ctx.fillStyle = 'rgba(20,10,20,0.75)'; ctx.beginPath(); ctx.arc(bx, by, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f3e1c4'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(bx, by, 14, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
+        outlined(tr('kneading'), cx, cy - h * 0.62, 18 * F * 0.85, '#f3e1c4');
+      }
+      if (B.menus[m].dough && G.mode === 'play') { pill(cx - w * 0.5, cy + h * 0.5 - 40, 96 * F * 0.85, 28 * F * 0.85, 'rgba(243,225,196,0.92)'); txt(tr('dough_n', { n: G.dough }), cx - w * 0.5 + 48 * F * 0.85, cy + h * 0.5 - 40 + 14 * F * 0.85, 15 * F * 0.85, '#5a3520'); }
       if (st.cook >= 0 && !st.flipNeed) {
         const p = st.cook / cookTime(m);
         ctx.fillStyle = 'rgba(20,10,20,0.75)'; ctx.beginPath(); ctx.arc(bx, by, 20, 0, Math.PI * 2); ctx.fill();
@@ -826,6 +871,71 @@
     lines.forEach((ln, i) => txt(ln, x, y + (i - (lines.length - 1) / 2) * lineH, size, col, 'center', maxW));
     return lines.length;
   }
+  function prepIcon(kind, x, y, k) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+    if (kind === 'rice') { ctx.fillStyle = '#fbf6ea'; for (let i = 0; i < 3; i++) { ctx.save(); ctx.rotate(-0.4 + i * 0.35); ART.rr(ctx, -16, -4 + i * 4 - 4, 32, 8, 4); ctx.fill(); ctx.restore(); } }
+    else if (kind === 'sauce') { ctx.fillStyle = '#7a4a2a'; ctx.beginPath(); ctx.ellipse(0, 6, 18, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#d8342f'; ctx.beginPath(); ctx.ellipse(0, 2, 15, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ff6a4a'; ctx.beginPath(); ctx.ellipse(-4, 1, 5, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+    else if (kind === 'stir') { ctx.strokeStyle = '#c99250'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-14, 14); ctx.lineTo(10, -12); ctx.stroke(); ctx.fillStyle = '#c99250'; ctx.beginPath(); ctx.ellipse(12, -14, 7, 5, -0.7, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#ffd37a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 4, 14, 0.3, 2.6); ctx.stroke(); ctx.lineCap = 'butt'; }
+    else if (kind === 'skewer') ART.food(ctx, 'eomuk', 0, 0, 1.2);
+    else if (kind === 'ball') { ctx.fillStyle = '#f3e1c4'; ctx.beginPath(); ctx.arc(0, 2, 15, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(-5, -4, 5, 3, -0.4, 0, Math.PI * 2); ctx.fill(); }
+    else if (kind === 'fill') { ctx.fillStyle = '#f3e1c4'; ctx.beginPath(); ctx.arc(0, 2, 15, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#7a3c12'; ctx.beginPath(); ctx.arc(0, 2, 8, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff3c4'; [[-3, 0], [3, 3], [1, -2]].forEach(([a, b]) => { ctx.beginPath(); ctx.arc(a, b + 2, 1.5, 0, 7); ctx.fill(); }); }
+    ctx.restore();
+  }
+  function drawPrep(t) {
+    const P = G.prep; if (G.mode !== 'prep' || !P || G.overlay) return;
+    const jobs = prepJobs(), n = jobs.length;
+    ctx.fillStyle = 'rgba(6,4,18,0.66)'; ctx.fillRect(0, 0, W, H);
+    const hy = portrait ? L.top + 16 : 76;
+    outlined(tr('prep_title'), W / 2, hy + 26 * F, 36 * F, '#ffe27a');
+    const bw = Math.min(460, W - 120), frac = Math.max(0, P.t / B.prep.time);
+    pill(W / 2 - bw / 2, hy + 56 * F, bw, 16 * F, 'rgba(255,255,255,0.15)'); pill(W / 2 - bw / 2, hy + 56 * F, Math.max(16 * F, bw * frac), 16 * F, frac < 0.3 ? '#ff9a3c' : '#5fd37a');
+    txt(Math.ceil(P.t) + '', W / 2 + bw / 2 + 30 * F, hy + 64 * F, 22 * F, '#fff6e6');
+    txt(tr('prep_sub'), W / 2, hy + 94 * F, 19 * F, '#fff6e6', 'center', W - 60);
+    const top = hy + 118 * F, btnH = portrait ? 96 : 70, bottom = H - btnH - (portrait ? 60 : 30), gap = 18;
+    let firstNext = null;
+    jobs.forEach((job, i) => {
+      let x, y, w, h;
+      if (portrait) { w = W - 40; h = Math.min(290, (bottom - top - gap * (n - 1)) / n); x = 20; y = top + i * (h + gap); }
+      else { w = (W - 80 - gap * (n - 1)) / n; h = bottom - top; x = 40 + i * (w + gap); y = top; }
+      if (P.shake[job]) x += Math.sin(P.shake[job] * 60) * 6;
+      ctx.fillStyle = 'rgba(42,26,46,0.96)'; ART.rr(ctx, x, y, w, h, 18); ctx.fill(); ctx.strokeStyle = '#ff9a3c'; ctx.lineWidth = 3; ART.rr(ctx, x, y, w, h, 18); ctx.stroke();
+      const title = tr('prep_' + job), cnt = job === 'pan' ? tr('prep_pan_n', { n: P.pans * B.prep.panServings }) : job === 'skewer' ? tr('prep_skewer_n', { n: P.skewers }) : tr('prep_dough_n', { n: P.dough });
+      txt(title, x + 20, y + 30 * F * 0.9, 22 * F * 0.9, '#ffd37a', 'left', w * 0.55); txt(cnt, x + w - 20, y + 30 * F * 0.9, 22 * F * 0.9, '#7fe0a0', 'right', w * 0.4);
+      const btns = job === 'pan' ? PAN_STEPS : job === 'skewer' ? ['skewer'] : ['ball', 'fill'];
+      const want = prepNext(job), by = y + 58 * F * 0.9, bh = h - 58 * F * 0.9 - 50 * F * 0.9, bg2 = 12, bwid = (w - 40 - bg2 * (btns.length - 1)) / btns.length;
+      btns.forEach((b, j) => {
+        const bx = x + 20 + j * (bwid + bg2), isNext = b === want;
+        const done = job === 'pan' ? j < P.panStep : job === 'dough' ? (b === 'ball' && P.doughHalf) : false;
+        const pz = G.press['prep' + job + b], q = pz ? Math.sin(Math.PI * (1 - pz / PRESS)) : 0;
+        ctx.save(); ctx.translate(bx + bwid / 2, by + bh / 2); ctx.scale(1 - 0.07 * q, 1 - 0.07 * q);
+        ctx.fillStyle = isNext ? '#ffd37a' : done ? '#5b8f5b' : '#3b2740'; ART.rr(ctx, -bwid / 2, -bh / 2, bwid, bh, 14); ctx.fill();
+        if (isNext) { ctx.strokeStyle = `rgba(255,255,255,${0.5 + Math.sin(t * 7) * 0.4})`; ctx.lineWidth = 4; ART.rr(ctx, -bwid / 2, -bh / 2, bwid, bh, 14); ctx.stroke(); }
+        ctx.globalAlpha = isNext || done ? 1 : 0.5;
+        prepIcon(b, 0, -bh * 0.14, Math.min(1.9, bh / 60) * (portrait ? 1 : 0.9));
+        txt(tr('pbtn_' + b), 0, bh / 2 - 18 * F * 0.85, 17 * F * 0.85, isNext ? '#3a1a08' : '#fff6e6', 'center', bwid - 8);
+        ctx.globalAlpha = 1; ctx.restore();
+        hit(bx, by, bwid, bh, () => prepAct(job, b));
+        if (isNext && !firstNext) firstNext = { x: bx + bwid / 2, y: by + bh / 2 };
+      });
+      // 만든 것 줄
+      const ry = y + h - 26 * F * 0.9, count = job === 'pan' ? P.pans : job === 'skewer' ? P.skewers : P.dough, max = job === 'pan' ? B.prep.maxPans : job === 'skewer' ? B.prep.skewerMax : B.prep.doughMax;
+      const step = Math.min(44, (w - 40) / max);
+      for (let k = 0; k < max; k++) {
+        const ix = x + 20 + step * (k + 0.5); ctx.globalAlpha = k < count ? 1 : 0.18;
+        if (job === 'pan') ART.food(ctx, 'tteok', ix, ry, 0.8); else if (job === 'skewer') ART.food(ctx, 'eomuk', ix, ry, 0.7); else prepIcon('fill', ix, ry, 0.75);
+        ctx.globalAlpha = 1;
+      }
+    });
+    // 장사 시작
+    const sw = Math.min(460, W - 80), sx = W / 2 - sw / 2, sy = H - btnH - (portrait ? 40 : 14);
+    const pz = G.press.prepStart, q = pz ? Math.sin(Math.PI * (1 - pz / PRESS)) : 0;
+    ctx.save(); ctx.translate(W / 2, sy + btnH / 2); ctx.scale(1 - 0.06 * q, 1 - 0.06 * q);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ART.rr(ctx, -sw / 2, -btnH / 2 + 6, sw, btnH, 18); ctx.fill();
+    ctx.fillStyle = '#ff9a3c'; ART.rr(ctx, -sw / 2, -btnH / 2, sw, btnH, 18); ctx.fill();
+    txt(tr('prep_start'), 0, 2, 28 * F * 0.9, '#3a1a08'); ctx.restore();
+    hit(sx, sy, sw, btnH, () => { G.press.prepStart = PRESS; endPrep(); });
+    if (!S.prepTut && P.acts < 4 && firstNext) ART.hand(ctx, firstNext.x + 10, firstNext.y + 10, t, portrait ? 1.3 : 1.1);
+  }
   function drawCoach(t) {
     const K = G.coach; if (!K || G.overlay || G.mode !== 'play') return;
     const holes = []; let hand = null, text = '';
@@ -898,7 +1008,7 @@
   cv.addEventListener('pointerdown', e => {
     e.preventDefault(); SFX.unlock();
     if (e.pointerType === 'touch') G.usedTouch = true;
-    if (G.overlay || G.adPause || G.mode !== 'play') return;
+    if (G.overlay || G.adPause || (G.mode !== 'play' && G.mode !== 'prep')) return;
     const p = toLogical(e);
     for (let i = G.hits.length - 1; i >= 0; i--) {
       const h = G.hits[i];
@@ -917,6 +1027,12 @@
     if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
     SFX.unlock();
     const k = e.key.toLowerCase(), d = keyDir(k);
+    if (!G.overlay && !G.adPause && G.mode === 'prep') { // 준비 중 키: 1 떡볶이, 2 어묵, 3 호떡, 스페이스/엔터 장사 시작
+      if (e.repeat) return;
+      if (k === ' ' || k === 'enter') endPrep();
+      else if (k >= '1' && k <= '3') { const j = prepJobs()[+k - 1]; if (j) prepAct(j, prepNext(j)); }
+      return;
+    }
     if (G.overlay || G.adPause || G.mode !== 'play') { G.keys.l = G.keys.r = false; return; }
     if (d) { G.keys[d] = true; return; }
     if (e.repeat) return;
@@ -937,7 +1053,8 @@
     let dt = (now - last) / 1000; last = now;
     if (dt > 0.1) dt = 0.1;
     G.t += dt;
-    const running = !G.adPause && !G.overlay && (G.mode === 'play' || G.mode === 'end');
+    const running = !G.adPause && !G.overlay && (G.mode === 'play' || G.mode === 'end' || G.mode === 'prep');
+    if (running && G.mode === 'prep') updatePrep(dt);
     if (running) {
       if (G.mode === 'play') { updateCoach(dt); updateSpawns(dt); updateStations(dt); updateOwner(dt); }
       updateCustomers(dt); updateStage(dt);
@@ -964,6 +1081,6 @@
     last = performance.now();
     requestAnimationFrame(frame);
   }
-  window.__mss = { G, S: () => S, L: () => L, enqueue, startStage, get W() { return W; }, get H() { return H; } };
+  window.__mss = { G, S: () => S, L: () => L, enqueue, startStage, prepAct, prepNext, prepJobs, endPrep, get W() { return W; }, get H() { return H; } };
   boot();
 })();

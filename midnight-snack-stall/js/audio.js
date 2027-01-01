@@ -66,6 +66,7 @@
   A.buy = () => { tone(523, 'triangle', 0.16, 0.1); tone(659, 'triangle', 0.16, 0.1, 0.07); tone(784, 'triangle', 0.16, 0.1, 0.14); tone(1047, 'triangle', 0.16, 0.3, 0.21); };
   A.nope = () => { tone(180, 'square', 0.05, 0.12); };
   A.warn = () => { tone(880, 'square', 0.07, 0.08); tone(880, 'square', 0.07, 0.08, 0.14); }; // 지금 집어요!
+  A.pour = () => { noise(0.18, 'bandpass', 1800, 0.05); tone(700, 'sine', 0.05, 0.1, 0, 1.6); }; // 식혜 따르는 소리
   A.tap = () => { tone(1250, 'triangle', 0.14, 0.06, 0, 0.55); tone(620, 'sine', 0.08, 0.05); }; // 톡 하고 짧게
   A.flip = () => { noise(0.12, 'bandpass', 1800, 0.12); tone(500, 'sine', 0.06, 0.08, 0, 1.6); };
   A.bell = () => { tone(1047, 'sine', 0.15, 1.2); tone(1568, 'sine', 0.06, 1.0, 0.01); };

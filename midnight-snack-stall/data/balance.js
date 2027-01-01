@@ -5,8 +5,8 @@ window.BALANCE = {
   menus: {
     tteok:   { price: 6, cook: 1.5, batch: 1, flip: false },
     eomuk:   { price: 7, cook: 2.6, batch: 5, flip: false, self: true },
-    sikhye:  { price: 4, cook: 0.7, batch: 1, flip: false },
-    hotteok: { price: 10, cook: 1.2, batch: 2, flip: true, burn: true } // 철판에 굽는 호떡만 타요 (떡볶이는 큰 판에서 계속 데워져서 안 타요)
+    sikhye:  { price: 4, cook: 0.7, batch: 1, flip: false, pour: true }, // 찬 음료: 항아리에서 바로 따라요
+    hotteok: { price: 10, cook: 1.2, batch: 2, flip: true, burn: true, dough: true } // 철판에 굽는 호떡만 타요 (떡볶이는 큰 판에서 계속 데워져서 안 타요)
   },
   // 재료: 손님이 말풍선으로 주문해요. menu=넣을 수 있는 메뉴, price=더 받는 값
   tops: {
@@ -14,6 +14,8 @@ window.BALANCE = {
     egg:    { menu: 'tteok', price: 3 },
     seed:   { menu: 'hotteok', price: 4 }
   },
+  // 장사 준비: time=준비 시간(초), 떡볶이 한 판=panServings그릇(최대 maxPans판), 어묵 꼬치 최대 skewerMax, 호떡 반죽 최대 doughMax(반죽 하나=한 번 굽기), doughMake=장사 중 반죽 새로 만드는 시간
+  prep: { time: 20, panServings: 2, maxPans: 3, skewerMax: 10, doughMax: 6, doughMake: 1.4 },
   burnTime: 8,           // 다 익은 호떡을 이 시간(초) 넘게 두면 타요
   badPay: 0.5,           // 주문과 다른 걸 주면 이만큼만 받아요
   // 손님: pay=값 배수, patience=기다리는 시간(초), items=주문 수, eat=먹는 시간

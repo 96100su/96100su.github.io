@@ -314,8 +314,12 @@
       ctx.fillStyle = '#fbf3de'; ctx.beginPath(); ctx.ellipse(cx, cy - h * 0.26, w * 0.16, h * 0.055, 0, 0, TAU); ctx.fill();
       ctx.strokeStyle = '#c99250'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx + w * 0.05, cy - h * 0.26); ctx.lineTo(cx + w * 0.22, cy - h * 0.55); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.ellipse(cx - w * 0.14, cy - h * 0.06, w * 0.04, h * 0.14, 0.2, 0, TAU); ctx.fill();
-      const n = Math.min(3, st.stock);
-      for (let i = 0; i < n; i++) ART.food(ctx, 'sikhye', cx + w * 0.34, cy + h * 0.18 - i * 14, 0.8);
+      // 찬 식혜: 얼음과 시원한 기운
+      ctx.fillStyle = 'rgba(220,240,255,0.95)';
+      [[-0.07, -0.27], [0.05, -0.29], [-0.01, -0.24]].forEach(([a, b2], i) => { ctx.save(); ctx.translate(cx + w * a, cy + h * b2); ctx.rotate(0.3 * i - 0.2); rr(ctx, -6, -4, 12, 9, 2); ctx.fill(); ctx.restore(); });
+      ctx.strokeStyle = `rgba(160,220,255,${0.35 + Math.sin(t * 3) * 0.2})`; ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) { const sx = cx - w * 0.18 + i * w * 0.14; ctx.beginPath(); ctx.moveTo(sx, cy - h * 0.4); ctx.lineTo(sx + 5, cy - h * 0.46); ctx.moveTo(sx + 5, cy - h * 0.4); ctx.lineTo(sx, cy - h * 0.46); ctx.stroke(); }
+      ART.food(ctx, 'sikhye', cx + w * 0.34, cy + h * 0.18, 0.8);
     } else if (kind === 'hotteok') {
       // 번철
       ctx.fillStyle = '#26262b'; rr(ctx, cx - w * 0.46, cy - h * 0.24, w * 0.92, h * 0.58, 12); ctx.fill();
