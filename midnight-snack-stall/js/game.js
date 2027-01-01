@@ -60,7 +60,7 @@
     if (!portrait) {
       const sW = nS >= 4 ? 210 : 240, step = Math.min(290, (W - 200) / nS);
       L = { top: 66, hudY: 33, canopyY: 92, groundY: 330, counterY: 445, sY: 555, sW, sH: 118, ownerY: 560,
-        goalBar: { x: W / 2 - 260, y: 672, w: 520 } };
+        goalBar: { x: 96, y: 104, w: 460 } }; // 굽는 자리 밑에 재료 칸이 생겨서 목표 막대는 위로
       L.stations = menus.map((m, i) => W / 2 + (i - (nS - 1) / 2) * step); L.step = step;
       const x0 = 190, x1 = W - 270, seatStep = nSeat > 1 ? (x1 - x0) / (nSeat - 1) : 0;
       L.seats = Array.from({ length: nSeat }, (_, i) => ({ x: nSeat > 1 ? x0 + i * seatStep : W / 2, y: 452, s: 1.08 }));
@@ -114,7 +114,7 @@
     G.timeLeft = G.cfg.time; G.spawned = 0; G.spawnT = 0.8; G.customers = []; G.fx = []; G.flyers = []; G.coinsFly = [];
     G.earned = 0; G.served = 0; G.lost = 0; G.combo = 0; G.lastAct = -9; G.introT = 3.2; G.endT = 0; G.endMsg = ''; G.mode = 'play'; G.doubled = false;
     G.seats = Array.from({ length: G.cfg.seats }, () => ({ c: null, dirty: 0 }));
-    G.st = {}; G.cfg.menus.forEach(m => { G.st[m] = { stock: 0, cook: -1, phase: 0, flipNeed: false }; });
+    G.st = {}; G.cfg.menus.forEach(m => { G.st[m] = { stock: 0, cook: -1, phase: 0, flipNeed: false, tp: null, readyT: 0 }; });
     Object.assign(G.owner, { queue: [], cur: null, carry: [], busyT: 0, walking: false, face: 'down' });
     closeOverlay();
     layout(); bg = ART.buildBackground(W, H, L, S.deco);
@@ -136,7 +136,12 @@
     if (seat < 0) { line = freeLine(); if (line < 0) return false; }
     const type = G.spawned === 0 ? 'dokkaebi' : pickType(), def = B.customers[type], menus = G.cfg.menus;
     const items = [];
-    for (let i = 0; i < def.items; i++) items.push({ m: G.spawned === 0 ? menus[0] : menus[Math.floor(Math.random() * menus.length)], sent: false, done: false });
+    for (let i = 0; i < def.items; i++) {
+      const m = G.spawned === 0 ? menus[0] : menus[Math.floor(Math.random() * menus.length)];
+      const opts = topsFor(m); let tp = null;
+      if (opts.length && G.spawned > 0 && Math.random() < (G.cfg.topChance || 0)) tp = opts[Math.floor(Math.random() * opts.length)];
+      items.push({ m, tp, sent: false, done: false, bad: false });
+    }
     const pat = def.patience * patMult() * (G.cfg.easy ? 1.5 : 1);
     const c = { id: G.nextId++, type, seat: seat >= 0 ? seat : null, line: seat >= 0 ? null : line, x: W + 70, y: 0, state: 'in', items,
       pat, maxPat: pat, mood: 'base', pay: def.pay, eatT: 0, bobP: Math.random() * 6, hearts: 3 };
@@ -146,6 +151,7 @@
     return true;
   }
   const needs = (c, m) => c.state === 'wait' && c.items.some(it => it.m === m && !it.sent);
+  const topsFor = m => (G.cfg.tops || []).filter(t => B.tops[t].menu === m);
 
   function updateCustomers(dt) {
     // 줄 선 손님이 빈자리로
@@ -172,7 +178,8 @@
       } else if (c.state === 'eat') {
         c.eatT -= dt;
         if (c.eatT <= 0) {
-          let amount = 0; c.items.forEach(it => { amount += B.menus[it.m].price; });
+          let amount = 0; c.items.forEach(it => { const v = B.menus[it.m].price + (it.tp ? B.tops[it.tp].price : 0); amount += it.bad ? v * B.badPay : v; });
+          amount = Math.round(amount);
           amount = amount * c.pay + c.hearts * B.tipPerHeart + decoBonus();
           G.seats[c.seat].dirty = amount; G.seats[c.seat].c = null;
           c.state = 'out'; G.served++;
@@ -209,7 +216,7 @@
   }
 
   // ---------- 조리 ----------
-  function startCook(m) { const st = G.st[m]; if (st.cook >= 0 || (B.menus[m].self ? st.stock >= batch(m) : st.stock > 0)) return; st.cook = 0; st.phase = 0; st.flipNeed = false; SFX.sizzle(); }
+  function startCook(m, tp) { const st = G.st[m]; if (st.cook >= 0 || (B.menus[m].self ? st.stock >= batch(m) : st.stock > 0)) return; st.cook = 0; st.phase = 0; st.flipNeed = false; st.tp = tp || null; st.readyT = 0; SFX.sizzle(); }
   function updateStations(dt) {
     for (const m of G.cfg.menus) {
       const st = G.st[m];
@@ -217,7 +224,17 @@
         st.cook += dt;
         if (st.cook >= cookTime(m)) {
           if (B.menus[m].flip && st.phase === 0) { st.flipNeed = true; st.cook = cookTime(m); }
-          else { st.cook = -1; st.phase = 0; st.stock = batch(m); SFX.ding(); if (B.menus[m].self) G.shake[m] = 0.25; }
+          else { st.cook = -1; st.phase = 0; st.stock = batch(m); st.readyT = 0; st.touched = false; SFX.ding(); if (B.menus[m].self) G.shake[m] = 0.25; }
+        }
+      }
+      // 다 익은 걸 오래 두면 타요 (첫 스테이지는 안 타요)
+      if (st.stock > 0 && !B.menus[m].self && !G.cfg.easy && !st.touched) { // 하나라도 집어 가면 남은 건 따뜻하게 보관돼요
+        st.readyT += dt;
+        if (st.readyT > B.burnTime - 3 && !S.burnHint) { S.burnHint = 1; save(); toast(tr('burn_hint'), 2.6); }
+        if (st.readyT > B.burnTime) {
+          st.stock = 0; st.tp = null; st.readyT = 0; G.shake[m] = 0.4; SFX.angry();
+          floatText(L.stations[G.cfg.menus.indexOf(m)], L.sY - L.sH * 0.7, tr('burnt'), '#ff8a7a');
+          for (let k = 0; k < 6; k++) G.fx.push({ x: L.stations[G.cfg.menus.indexOf(m)] + (k - 2.5) * 14, y: L.sY - 20, text: '·', col: '#888', t: k * 0.05, life: 1 });
         }
       }
     }
@@ -225,10 +242,14 @@
 
   // ---------- 사장님 ----------
   const PRESS = 0.16;
-  function enqueue(a) { const o = G.owner; if (o.queue.length >= B.owner.queueMax) { SFX.nope(); return false; } o.queue.push(a); SFX.tap(); G.press[a.k === 'st' ? 'st' + a.m : 'seat' + a.i] = PRESS; return true; }
+  function enqueue(a) { const o = G.owner; if (o.queue.length >= B.owner.queueMax) { SFX.nope(); return false; } o.queue.push(a); SFX.tap(); G.press[a.k === 'seat' ? 'seat' + a.i : 'st' + a.m] = PRESS; if (a.k === 'top') G.press['tp' + a.m + a.tp] = PRESS; return true; }
   function dropCarry() { const o = G.owner; if (!o.carry.length) return; o.carry.length = 0; SFX.flip(); floatText(o.x, L.ownerY - 170, '×', '#ff8a7a'); }
-  function stationAct(m, canWait) {
+  function stationAct(m, canWait, tp) {
     const st = G.st[m], o = G.owner;
+    if (tp) { // 재료 넣기: 굽는 중이거나 다 익은 것에 넣고, 비었으면 재료 넣고 새로 구워요
+      if (st.cook >= 0 || st.stock > 0) { if (st.tp !== tp) { st.tp = tp; SFX.serve(); floatText(L.stations[G.cfg.menus.indexOf(m)], L.sY - L.sH * 0.75, tr('top_added', { t: tr('top_' + tp) }), '#ffe27a'); } }
+      else { startCook(m, tp); return canWait ? 'wait' : 'done'; }
+    }
     if (B.menus[m].self) { // 어묵은 손님이 알아서 집어 먹어요. 사장님은 통만 채워요
       if (st.cook < 0 && st.stock < batch(m)) startCook(m);
       else if (st.cook < 0) { floatText(L.stations[G.cfg.menus.indexOf(m)], L.sY - L.sH * 0.7, tr('self_full'), '#7fe0ff'); SFX.nope(); }
@@ -239,10 +260,10 @@
       const free = trayCap() - o.carry.length;
       if (free <= 0) { floatText(o.x, L.ownerY - 170, tr('full'), '#ffb03c'); SFX.nope(); return 'done'; }
       const n = 1; // 한 번 누르면 하나만 집어요 (남은 건 그대로 놓여 있어요)
-      for (let i = 0; i < n; i++) o.carry.push(m);
-      st.stock -= n; SFX.serve(); return 'done';
+      for (let i = 0; i < n; i++) o.carry.push({ m, tp: st.tp || null });
+      st.stock -= n; st.touched = true; if (st.stock <= 0) { st.tp = null; st.readyT = 0; } SFX.serve(); return 'done';
     }
-    if (st.cook < 0) { startCook(m); return canWait ? 'wait' : 'done'; }
+    if (st.cook < 0) { startCook(m, null); return canWait ? 'wait' : 'done'; }
     return canWait ? 'wait' : 'done';
   }
   function comboHit(x, y) {
@@ -267,14 +288,24 @@
     }
     const c = seat.c;
     if (c && c.state === 'wait') {
-      let n = 0;
-      for (let k = o.carry.length - 1; k >= 0; k--) {
-        const m = o.carry[k], it = c.items.find(x => x.m === m && !x.sent);
-        if (!it) continue;
-        it.sent = true; o.carry.splice(k, 1); n++;
-        G.flyers.push({ m, x0: o.x, y0: L.ownerY - 185, c, it, t: -n * 0.06, dur: 0.22 });
+      let n = 0, bad = 0;
+      // 먼저 주문과 똑같은 것, 그다음 메뉴만 같은 것(재료가 다르면 반값)
+      for (const exact of [true, false]) {
+        for (let k = o.carry.length - 1; k >= 0; k--) {
+          const ci = o.carry[k];
+          const it = c.items.find(x => !x.sent && x.m === ci.m && (!exact || (x.tp || null) === (ci.tp || null)));
+          if (!it) continue;
+          if (!exact) { it.bad = true; bad++; }
+          it.sent = true; o.carry.splice(k, 1); n++;
+          G.flyers.push({ m: ci.m, tp: ci.tp, x0: o.x, y0: L.ownerY - 185, c, it, t: -n * 0.06, dur: 0.22 });
+        }
       }
-      if (n) { SFX.serve(); o.face = 'up'; o.faceT = 0.45; comboHit(c.x, c.y - 150); return true; }
+      if (n) {
+        SFX.serve(); o.face = 'up'; o.faceT = 0.45;
+        if (bad) { G.combo = 0; c.pat = Math.max(0.5, c.pat - c.maxPat * 0.34); floatText(c.x, c.y - 200, tr('bad_order'), '#ff9a8a'); SFX.angry(); }
+        else comboHit(c.x, c.y - 150);
+        return true;
+      }
     }
     SFX.nope();
     return false;
@@ -287,15 +318,16 @@
     if (o.busyT > 0) { o.busyT -= dt; o.walking = false; return; }
     if (!o.cur) { o.cur = o.queue.shift() || null; if (!o.cur) { o.walking = false; return; } }
     const a = o.cur;
-    const tx = a.k === 'st' ? L.stations[G.cfg.menus.indexOf(a.m)] : L.seats[a.i].x;
+    const tx = a.k !== 'seat' ? L.stations[G.cfg.menus.indexOf(a.m)] : L.seats[a.i].x;
     const dx = tx - o.x, step = sp * dt;
     if (Math.abs(dx) > step) { o.x += Math.sign(dx) * step; o.dir = Math.sign(dx); o.walking = true; return; }
     o.x = tx; o.walking = false;
-    if (a.k === 'st') {
+    if (a.k !== 'seat') {
       // 다음에 누른 게 이 음식을 기다리는 손님이면, 다 익을 때까지 기다렸다 들고 가요
       const nx = o.queue[0], seatC = nx && nx.k === 'seat' && G.seats[nx.i].c;
       const canWait = !nx || (seatC && needs(seatC, a.m));
-      const r = stationAct(a.m, canWait);
+      const tp = a.k === 'top' && !a.applied ? a.tp : undefined; a.applied = true;
+      const r = stationAct(a.m, canWait, tp);
       if (r === 'wait' && canWait) return;
       o.cur = null; o.busyT = B.owner.actPause;
     } else {
@@ -308,7 +340,7 @@
     let bi = -1, bd = 90;
     L.seats.forEach((p, i) => {
       const seat = G.seats[i], d = Math.abs(p.x - o.x);
-      const useful = seat.dirty || (seat.c && seat.c.state === 'wait' && o.carry.some(m => needs(seat.c, m)));
+      const useful = seat.dirty || (seat.c && seat.c.state === 'wait' && o.carry.some(ci => needs(seat.c, ci.m)));
       if (useful && d < bd) { bd = d; bi = i; }
     });
     if (bi >= 0) { seatAct(bi); o.busyT = B.owner.actPause; return; }
@@ -538,7 +570,7 @@
     for (const f of G.flyers) {
       if (f.t < 0) continue;
       const p = Math.min(1, f.t / f.dur), x1 = f.c.x, y1 = f.c.y - 170 * (spotOf(f.c) || { s: 1 }).s;
-      ART.food(ctx, f.m, f.x0 + (x1 - f.x0) * p, f.y0 + (y1 - f.y0) * p - Math.sin(p * Math.PI) * 60, 1.1);
+      ART.foodTop(ctx, f.m, f.tp, f.x0 + (x1 - f.x0) * p, f.y0 + (y1 - f.y0) * p - Math.sin(p * Math.PI) * 60, 1.1);
     }
     const gb = L.goalBar;
     for (const k of G.coinsFly) {
@@ -572,14 +604,14 @@
     if (carrying) {
       const ty = L.ownerY - 176 * s;
       ART.tray(ctx, o.x, ty + 14, 0.9 + o.carry.length * 0.12);
-      o.carry.forEach((m, i) => ART.food(ctx, m, o.x + (i - (o.carry.length - 1) / 2) * 30, ty - 4 - (i % 2) * 4, 0.85));
+      o.carry.forEach((ci, i) => ART.foodTop(ctx, ci.m, ci.tp, o.x + (i - (o.carry.length - 1) / 2) * 34, ty - 4 - (i % 2) * 4, 0.85));
     }
   }
   function drawQueue() {
     const o = G.owner, list = (o.cur ? [o.cur] : []).concat(o.queue), seen = {};
     list.forEach((a, i) => {
       let x, y;
-      if (a.k === 'st') { x = L.stations[G.cfg.menus.indexOf(a.m)] - L.sW * 0.38; y = L.sY - L.sH * 0.52; }
+      if (a.k !== 'seat') { x = L.stations[G.cfg.menus.indexOf(a.m)] - L.sW * 0.38; y = L.sY - L.sH * 0.52; }
       else { const p = L.seats[a.i]; x = p.x - 56 * p.s; y = p.y - 190 * p.s; }
       const key = Math.round(x) + ':' + Math.round(y), k = seen[key] = (seen[key] || 0) + 1;
       x += (k - 1) * 26;
@@ -588,13 +620,15 @@
     });
   }
   function drawStations(t) {
+    G.chips = [];
     G.cfg.menus.forEach((m, i) => {
       const st = G.st[m];
       let cx = L.stations[i]; const cy = L.sY, w = L.sW, h = L.sH;
       if (G.shake[m]) cx += Math.sin(G.shake[m] * 60) * 6;
+      const burning = st.stock > 0 && !B.menus[m].self && !G.cfg.easy && !st.touched && st.readyT > B.burnTime - 3;
       if (st.stock > 0 && !B.menus[m].self) {
-        const a = 0.35 + Math.sin(t * 6) * 0.15, g = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.6);
-        g.addColorStop(0, `rgba(255,210,110,${a})`); g.addColorStop(1, 'rgba(255,210,110,0)');
+        const a = 0.35 + Math.sin(t * (burning ? 14 : 6)) * 0.15, g = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.6), col = burning ? '255,110,60' : '255,210,110';
+        g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
         ctx.fillStyle = g; ctx.fillRect(cx - w * 0.6, cy - w * 0.6, w * 1.2, w * 1.2);
       }
       const self = B.menus[m].self, pr = G.press['st' + m];
@@ -613,6 +647,11 @@
       pill(cx - 70, labY - 15, 140, 30, 'rgba(40,20,14,0.75)');
       txt(mName(m) + '  ' + B.menus[m].price, cx - 8, labY + 1, 17 * F * 0.85, '#fff6e6', 'center', 110);
       ART.coin(ctx, cx + 56, labY, 8);
+      if (st.tp && (st.cook >= 0 || st.stock > 0)) ART.topping(ctx, st.tp, cx - w * 0.36, cy + h * 0.16, 1.35 * F * 0.85);
+      if (burning) {
+        for (let k = 0; k < 3; k++) { const q = (t * 0.8 + k / 3) % 1; ctx.fillStyle = `rgba(90,90,90,${0.5 * (1 - q)})`; ctx.beginPath(); ctx.arc(cx - 20 + k * 20, cy - h * 0.3 - q * 50, 8 + q * 10, 0, Math.PI * 2); ctx.fill(); }
+        outlined(tr('burning'), cx, cy - h * 0.62 - 20 - Math.abs(Math.sin(t * 7)) * 5, 22 * F * 0.85, '#ff8a5a');
+      }
       const bx = cx + w * 0.38, by = cy - h * 0.36;
       if (st.cook >= 0 && !st.flipNeed) {
         const p = st.cook / cookTime(m);
@@ -628,6 +667,24 @@
         ctx.lineCap = 'butt';
       }
       const hw = Math.max(w, Math.min(L.step, w * 1.25)), hy = cy - h / 2 - 16; hit(cx - hw / 2, hy, hw, portrait ? H - hy : h + 50, () => enqueue({ k: 'st', m }));
+      // 재료 칸: 누르면 사장님이 가서 재료를 넣어요 (비었으면 재료 넣고 새로 구워요)
+      const tops = topsFor(m);
+      if (tops.length) {
+        const chH = portrait ? 62 : 42, gap = 8, chW = Math.min(portrait ? 90 : 76, (Math.min(L.step, w * 1.3) - gap * (tops.length - 1)) / tops.length);
+        const y0 = labY + 22, x0 = cx - (tops.length * chW + (tops.length - 1) * gap) / 2;
+        tops.forEach((tp, j) => {
+          const x = x0 + j * (chW + gap), on = st.tp === tp && (st.cook >= 0 || st.stock > 0), pz = G.press['tp' + m + tp];
+          const q = pz ? Math.sin(Math.PI * (1 - pz / PRESS)) : 0;
+          ctx.save(); ctx.translate(x + chW / 2, y0 + chH / 2); ctx.scale(1 - 0.08 * q, 1 - 0.08 * q);
+          ctx.fillStyle = on ? '#ffd37a' : 'rgba(40,20,14,0.82)'; ART.rr(ctx, -chW / 2, -chH / 2, chW, chH, 12); ctx.fill();
+          ctx.strokeStyle = on ? '#fff3c4' : 'rgba(255,211,122,0.55)'; ctx.lineWidth = 3; ART.rr(ctx, -chW / 2, -chH / 2, chW, chH, 12); ctx.stroke();
+          ART.topping(ctx, tp, 0, portrait ? -9 : -6, portrait ? 1.55 : 1.15, true);
+          txt(tr('top_' + tp), 0, chH / 2 - (portrait ? 13 : 9), (portrait ? 15 : 12) * F * 0.85, on ? '#3a1a08' : '#fff6e6', 'center', chW - 6);
+          ctx.restore();
+          G.chips.push({ m, tp, x: x + chW / 2, y: y0 + chH / 2 });
+          hit(x - 4, y0 - 4, chW + 8, chH + 8, () => enqueue({ k: 'top', m, tp }));
+        });
+      }
     });
   }
   function drawCustomerUI(t) {
@@ -635,17 +692,18 @@
       if (c.state !== 'wait' && c.state !== 'line') continue; // 걸어오는 중엔 말풍선을 안 띄워요
       const p = spotOf(c); if (!p) continue;
       const s = p.s, topY = c.y - 168 * s;
-      const n = c.items.length, bw = 30 + n * 52, bh = 60, by = topY - 14;
+      const n = c.items.length, bw = 38 + n * 56, bh = 60, by = topY - 14;
       const k = Math.max(0.85, s) * (portrait ? 1.05 : 1);
       ctx.save(); ctx.translate(c.x, by); ctx.scale(k, k);
       if (c.state === 'line') ctx.globalAlpha = 0.75;
       ART.bubble(ctx, 0, 0, bw, bh);
       c.items.forEach((it, i) => {
-        const ix = -bw / 2 + 41 + i * 52;
+        const ix = -bw / 2 + 44 + i * 56;
         ctx.globalAlpha = it.done ? 0.3 : (c.state === 'line' ? 0.75 : 1);
-        ART.food(ctx, it.m, ix, -bh / 2 + 2, 0.95);
+        ART.foodTop(ctx, it.m, it.tp, ix, -bh / 2 + 2, 0.95);
         ctx.globalAlpha = 1;
-        if (it.done) { ctx.strokeStyle = '#2fae5f'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ix - 10, -bh / 2); ctx.lineTo(ix - 2, -bh / 2 + 9); ctx.lineTo(ix + 13, -bh / 2 - 10); ctx.stroke(); ctx.lineCap = 'butt'; }
+        if (it.done && it.bad) { ctx.strokeStyle = '#e0483a'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ix - 10, -bh / 2 - 10); ctx.lineTo(ix + 10, -bh / 2 + 10); ctx.moveTo(ix + 10, -bh / 2 - 10); ctx.lineTo(ix - 10, -bh / 2 + 10); ctx.stroke(); ctx.lineCap = 'butt'; }
+        else if (it.done) { ctx.strokeStyle = '#2fae5f'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ix - 10, -bh / 2); ctx.lineTo(ix - 2, -bh / 2 + 9); ctx.lineTo(ix + 13, -bh / 2 - 10); ctx.stroke(); ctx.lineCap = 'butt'; }
       });
       if (c.pay > 1) txt('×' + c.pay, bw / 2 + 6, -bh - 2, 22, '#ffd37a');
       if (c.state !== 'in') for (let h = 0; h < 3; h++) ART.heart(ctx, -22 + h * 22, 14, 8, h < c.hearts);
@@ -681,12 +739,11 @@
     if (G.combo >= 2 && G.t - G.lastAct <= B.comboWindow) {
       const a = 1 - (G.t - G.lastAct) / B.comboWindow;
       ctx.globalAlpha = 0.4 + a * 0.6;
-      if (portrait) outlined(tr('combo', { n: G.combo }), W - 24, L.top + 34, 26 * F, '#7fe0ff', 'right');
-      else outlined(tr('combo', { n: G.combo }), gb.x + gb.w + 10, gb.y - 38 * F, 22 * F, '#7fe0ff', 'right');
+      outlined(tr('combo', { n: G.combo }), W - 24, portrait ? L.top + 34 : 150, 26 * F, '#7fe0ff', 'right');
       ctx.globalAlpha = 1;
     }
     // PC 키 안내
-    if (!portrait && !G.usedTouch && G.stageIdx <= 1) txt(tr('keys_help'), W - 24, L.top + 20, 16, 'rgba(255,246,230,0.75)', 'right');
+    if (!portrait && !G.usedTouch && G.stageIdx <= 1) txt(tr('keys_help'), W - 24, H - 14, 15, 'rgba(255,246,230,0.7)', 'right');
     // 스테이지 시작 안내
     if (G.introT > 0 && G.mode === 'play') {
       const a = Math.min(1, G.introT * 2, (3.2 - G.introT) * 4);
@@ -707,12 +764,21 @@
   function drawTutorial(t) {
     if (G.overlay || G.mode !== 'play') return;
     if (G.stageIdx === 1 && G.st.eomuk && G.st.eomuk.stock <= 0 && G.st.eomuk.cook < 0 && G.customers.some(c => needs(c, 'eomuk'))) { ART.hand(ctx, L.stations[G.cfg.menus.indexOf('eomuk')] + 10, L.sY + 10, t, portrait ? 1.4 : 1.2); return; }
+    // 재료 처음 나오는 스테이지: 재료 칸 가리키기
+    const firstTop = G.cfg.tops && G.cfg.tops.find(tp => !B.stages.slice(0, G.stageIdx).some(s2 => (s2.tops || []).includes(tp)));
+    if (firstTop && G.chips) {
+      const m = B.tops[firstTop].menu, st = G.st[m];
+      const want = G.customers.some(c => c.state === 'wait' && c.items.some(it => !it.sent && it.m === m && it.tp === firstTop));
+      const have = st && st.tp === firstTop && (st.cook >= 0 || st.stock > 0) || G.owner.carry.some(ci => ci.tp === firstTop) || G.owner.queue.some(a => a.tp === firstTop);
+      const ch = G.chips.find(c => c.m === m && c.tp === firstTop);
+      if (want && !have && ch) { ART.hand(ctx, ch.x + 10, ch.y + 10, t, portrait ? 1.3 : 1.1); return; }
+    }
     if (S.tut > 0 || G.stageIdx !== 0) return;
     const o = G.owner; let hx = null, hy = null;
     const dirtyI = G.seats.findIndex(s => s.dirty);
     if (dirtyI >= 0) { hx = L.seats[dirtyI].x; hy = L.counterY - 20; }
     else {
-      const c = G.customers.find(q => q.state === 'wait' && o.carry.some(m => needs(q, m)));
+      const c = G.customers.find(q => q.state === 'wait' && o.carry.some(ci => needs(q, ci.m)));
       if (c) { hx = c.x; hy = c.y - 40; }
       else if (!o.cur && !o.queue.length && G.customers.some(q => q.state === 'wait' && q.items.some(it => !it.sent))) { hx = L.stations[0]; hy = L.sY - 10; }
     }

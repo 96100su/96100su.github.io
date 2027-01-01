@@ -198,6 +198,25 @@
   };
 
   // ---------- 음식 아이콘 ----------
+  // 재료 표시 (치즈·계란·씨앗): 음식 옆에 붙는 작은 동그라미
+  ART.topping = function (ctx, tp, x, y, s, noBadge) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    if (!noBadge) { ctx.fillStyle = '#fff8ea'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#6b3a1f'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (tp === 'cheese') {
+      ctx.fillStyle = '#ffcb2f'; ctx.beginPath(); ctx.moveTo(-8, 5); ctx.lineTo(8, 5); ctx.lineTo(7, -6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e8a514'; ctx.beginPath(); ctx.arc(2, 1, 1.8, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(5, -3, 1.2, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffcb2f'; ctx.beginPath(); ctx.ellipse(-3, 6, 2, 3.5, 0, 0, 7); ctx.fill();
+    } else if (tp === 'egg') {
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, 0, 8, 6.5, -0.3, 0, 7); ctx.fill(); ctx.strokeStyle = '#d9cbb5'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#ffb21f'; ctx.beginPath(); ctx.arc(0.5, 0, 3.6, 0, 7); ctx.fill();
+    } else if (tp === 'seed') {
+      ctx.fillStyle = '#c98b4a'; ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#4a2a14';
+      [[-3, -2, 0.5], [2, -3, -0.4], [3, 2, 0.9], [-2, 3, -1], [0, 0, 0.2]].forEach(([sx, sy, r]) => { ctx.save(); ctx.translate(sx, sy); ctx.rotate(r); ctx.beginPath(); ctx.ellipse(0, 0, 1.3, 2.4, 0, 0, 7); ctx.fill(); ctx.restore(); });
+    }
+    ctx.restore();
+  };
+  ART.foodTop = function (ctx, m, tp, x, y, s) { ART.food(ctx, m, x, y, s); if (tp) ART.topping(ctx, tp, x + 17 * s, y - 14 * s, 1.1 * s); };
   ART.food = function (ctx, kind, x, y, s) {
     ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
     if (kind === 'tteok') {

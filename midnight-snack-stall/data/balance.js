@@ -8,6 +8,14 @@ window.BALANCE = {
     sikhye:  { price: 4, cook: 0.7, batch: 1, flip: false },
     hotteok: { price: 10, cook: 1.2, batch: 2, flip: true }
   },
+  // 재료: 손님이 말풍선으로 주문해요. menu=넣을 수 있는 메뉴, price=더 받는 값
+  tops: {
+    cheese: { menu: 'tteok', price: 3 },
+    egg:    { menu: 'tteok', price: 3 },
+    seed:   { menu: 'hotteok', price: 4 }
+  },
+  burnTime: 8,           // 다 익은 음식을 이 시간(초) 넘게 두면 타요
+  badPay: 0.5,           // 주문과 다른 걸 주면 이만큼만 받아요
   // 손님: pay=값 배수, patience=기다리는 시간(초), items=주문 수, eat=먹는 시간
   customers: {
     dokkaebi: { pay: 1, patience: 24, items: 1, eat: 2.2 },
@@ -27,12 +35,12 @@ window.BALANCE = {
   stages: [
     { time: 60, seats: 3, menus: ['tteok'], mix: { dokkaebi: 1 }, count: 7, gap: [4.5, 6], goals: [35, 55, 80], intro: 'intro1', easy: true },
     { time: 70, seats: 3, menus: ['tteok', 'eomuk'], mix: { dokkaebi: 3, egg: 1 }, count: 10, gap: [3.6, 5], goals: [70, 105, 140], intro: 'intro2' },
-    { time: 75, seats: 4, menus: ['tteok', 'eomuk', 'sikhye'], mix: { dokkaebi: 3, egg: 2 }, count: 13, gap: [3.2, 4.4], goals: [90, 135, 180], intro: 'intro3' },
-    { time: 80, seats: 4, menus: ['tteok', 'eomuk', 'sikhye'], mix: { dokkaebi: 4, egg: 2, gumiho: 1 }, count: 15, gap: [3, 4.2], goals: [120, 170, 230], intro: 'intro4' },
-    { time: 85, seats: 4, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 3, egg: 2, gumiho: 1 }, count: 16, gap: [3, 4], goals: [140, 210, 290], intro: 'intro5' },
-    { time: 90, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 3, egg: 3, gumiho: 1 }, count: 19, gap: [2.6, 3.6], goals: [170, 260, 360], intro: 'intro6' },
-    { time: 90, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 2, egg: 3, gumiho: 2 }, count: 20, gap: [2.5, 3.4], goals: [200, 290, 400], intro: 'intro7' },
-    { time: 100, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], mix: { dokkaebi: 3, egg: 3, gumiho: 2 }, count: 22, gap: [2.3, 3.2], goals: [230, 340, 480], intro: 'intro8' }
+    { time: 75, seats: 4, menus: ['tteok', 'eomuk'], tops: ['cheese'], topChance: 0.5, mix: { dokkaebi: 3, egg: 2 }, count: 13, gap: [3.2, 4.4], goals: [90, 135, 180], intro: 'intro3' },
+    { time: 80, seats: 4, menus: ['tteok', 'eomuk', 'sikhye'], tops: ['cheese'], topChance: 0.4, mix: { dokkaebi: 4, egg: 2, gumiho: 1 }, count: 15, gap: [3, 4.2], goals: [120, 170, 230], intro: 'intro4' },
+    { time: 85, seats: 4, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], tops: ['cheese'], topChance: 0.4, mix: { dokkaebi: 3, egg: 2, gumiho: 1 }, count: 16, gap: [3, 4], goals: [140, 210, 290], intro: 'intro5' },
+    { time: 90, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], tops: ['cheese', 'egg'], topChance: 0.55, mix: { dokkaebi: 3, egg: 3, gumiho: 1 }, count: 19, gap: [2.6, 3.6], goals: [170, 260, 360], intro: 'intro6' },
+    { time: 90, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], tops: ['cheese', 'egg', 'seed'], topChance: 0.6, mix: { dokkaebi: 2, egg: 3, gumiho: 2 }, count: 20, gap: [2.5, 3.4], goals: [200, 290, 400], intro: 'intro7' },
+    { time: 100, seats: 5, menus: ['tteok', 'eomuk', 'sikhye', 'hotteok'], tops: ['cheese', 'egg', 'seed'], topChance: 0.6, mix: { dokkaebi: 3, egg: 3, gumiho: 2 }, count: 22, gap: [2.3, 3.2], goals: [230, 340, 480], intro: 'intro8' }
   ],
 
   // 코인 업그레이드: costs=단계별 값
