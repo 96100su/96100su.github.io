@@ -369,7 +369,13 @@
   const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const coinImg = () => `<img class="ci" src="${icons.coin}" alt="">`;
   const starImg = on => `<img class="ci" src="${on ? icons.star : icons.starOff}" alt="">`;
-  function openOverlay(name) { G.overlay = name; ui.classList.add('on'); }
+  // 창이 뜰 때 게임 화면을 누르던 손가락이 창의 버튼을 바로 누르지 않게 막아요
+  let overlayAt = 0, uiDown = false;
+  function openOverlay(name) {
+    if (G.overlay !== name) { overlayAt = performance.now(); uiDown = false; }
+    G.overlay = name; ui.classList.add('on');
+  }
+  ui.addEventListener('pointerdown', () => { if (performance.now() - overlayAt > 350) uiDown = true; });
   function closeOverlay() { G.overlay = null; ui.classList.remove('on'); ui.innerHTML = ''; }
 
   function showResult() {
@@ -432,6 +438,7 @@
 
   ui.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (e.detail !== 0 && (!uiDown || performance.now() - overlayAt < 500)) return; // 창이 뜨기 전에 시작된 터치는 무시 (키보드로 누른 건 통과)
     SFX.unlock();
     const d = b.dataset;
     if (d.tab) { SFX.tap(); showMenu(d.tab); return; }
