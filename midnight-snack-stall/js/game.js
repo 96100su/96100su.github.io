@@ -1018,9 +1018,8 @@
     const wx = portrait ? 20 : W / 2 - 430, ww = portrait ? W - 40 : 860, wy = tabY + tabH + 12, wh = sy - 14 - wy;
     const shx = P.shake[P.job] ? Math.sin(P.shake[P.job] * 60) * 6 : 0;
     ctx.save(); ctx.translate(shx, 0);
-    ctx.fillStyle = '#5a3a22'; ART.rr(ctx, wx, wy, ww, wh, 20); ctx.fill();
-    ctx.fillStyle = '#6e4a2c'; for (let k = 0; k < 6; k++) ctx.fillRect(wx + 12, wy + 70 + k * (wh - 80) / 6, ww - 24, 3);
-    ctx.strokeStyle = '#ff9a3c'; ctx.lineWidth = 3; ART.rr(ctx, wx, wy, ww, wh, 20); ctx.stroke();
+    const PR = ART.prop;
+    PR.bench(ctx, wx, wy, ww, wh);
     const cy0 = wy + 70, ch = wh - 80, S2 = Math.min(ww, ch);
     const WS = G.prepWS = {};
     let step = '', hand = null;
@@ -1028,61 +1027,44 @@
     if (P.job === 'pan') {
       // 사각 철판 한 판에 대용량으로: 봉지 뜯기 → 떡 쏟기 → 국자로 양념 → 젓기
       const pn = P.pan, RS = Math.max(1.2, S2 / 300);
-      const pan = WS.pan = { x: wx + ww * 0.36, y: cy0 + ch * 0.2, w: ww * 0.58, h: ch * 0.6 };
+      const pan = WS.pan = { x: wx + ww * 0.38, y: cy0 + ch * 0.2, w: ww * 0.54, h: ch * 0.6 };
       pan.cx = pan.x + pan.w / 2; pan.cy = pan.y + pan.h / 2;
       const bag = WS.bag = { x: wx + ww * 0.05, y: cy0 + ch * 0.04, w: ww * 0.24, h: ch * 0.38 };
-      const pot = WS.pot = { x: wx + ww * 0.17, y: cy0 + ch * 0.72, r: Math.min(ww * 0.13, ch * 0.2) };
-      // 철판
-      ctx.fillStyle = '#1d1d22'; ART.rr(ctx, pan.x - 10, pan.y - 10, pan.w + 20, pan.h + 20, 14); ctx.fill();
-      ctx.fillStyle = '#3c3c44'; ART.rr(ctx, pan.x, pan.y, pan.w, pan.h, 8); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 2; for (let k = 1; k < 5; k++) { ctx.beginPath(); ctx.moveTo(pan.x + 6, pan.y + pan.h * k / 5); ctx.lineTo(pan.x + pan.w - 6, pan.y + pan.h * k / 5); ctx.stroke(); }
-      const sauce = pn.scoops / 3, mix = Math.min(1, pn.stir / (Math.PI * 4));
-      if (pn.scoops > 0) { // 국자로 부은 자리에서 판 전체로 번져요
-        ctx.save(); ctx.beginPath(); ctx.rect(pan.x, pan.y, pan.w, pan.h); ctx.clip();
-        ctx.fillStyle = `rgba(210,48,40,${0.55 + 0.4 * sauce})`;
-        for (let k = 0; k < pn.scoops; k++) { const bx = pan.x + pan.w * (0.25 + 0.25 * k), by = pan.cy + (k % 2 ? 1 : -1) * pan.h * 0.12; ctx.beginPath(); ctx.ellipse(bx, by, pan.w * (0.18 + 0.5 * mix), pan.h * (0.25 + 0.5 * mix), 0, 0, Math.PI * 2); ctx.fill(); }
-        if (mix > 0.5) { ctx.globalAlpha = (mix - 0.5) * 2; ctx.fillRect(pan.x, pan.y, pan.w, pan.h); ctx.globalAlpha = 1; }
-        ctx.restore();
-      }
-      // 떡 (쏟은 만큼)
+      const pot = WS.pot = { x: wx + ww * 0.17, y: cy0 + ch * 0.72, r: Math.min(ww * 0.12, ch * 0.18) };
+      PR.griddle(ctx, pan);
+      const mix = Math.min(1, pn.stir / (Math.PI * 4));
+      PR.sauce(ctx, pan, pn.scoops, mix, t);
       const nR = Math.floor(pn.rice * 30);
+      ctx.save(); ART.rr(ctx, pan.x, pan.y, pan.w, pan.h, 6); ctx.clip();
       for (let k = 0; k < nR; k++) {
         const fx = ((k * 0.618) % 1), fy = ((k * 0.382 + (k % 3) * 0.29) % 1), sw2 = mix * Math.sin(k + pn.stir) * 0.04;
         const x = pan.x + pan.w * (0.08 + 0.84 * ((fx + sw2 + 1) % 1)), y = pan.y + pan.h * (0.1 + 0.8 * fy);
-        ctx.save(); ctx.translate(x, y); ctx.rotate(((k * 37) % 7 - 3) * 0.35 + pn.stir * 0.15); ctx.scale(RS, RS);
-        ctx.fillStyle = pn.scoops > 0 && mix > 0.3 ? '#f6cdb4' : '#fbf6ea'; ART.rr(ctx, -15, -6, 30, 12, 6); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
+        PR.riceCake(ctx, x, y, ((k * 37) % 7 - 3) * 0.35 + pn.stir * 0.15, RS, pn.scoops > 0 && mix > 0.25 + (k % 5) * 0.1);
       }
+      if (pn.scoops > 0 && mix > 0.3) for (let k = 0; k < 3; k++) { const ph = (t * 0.5 + k / 3) % 1; ctx.strokeStyle = `rgba(255,255,255,${0.25 * Math.sin(ph * Math.PI)})`; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(pan.x + pan.w * (0.25 + k * 0.25), pan.y + pan.h * 0.2 - ph * 40); ctx.quadraticCurveTo(pan.x + pan.w * (0.28 + k * 0.25), pan.y - ph * 60, pan.x + pan.w * (0.24 + k * 0.25), pan.y - 30 - ph * 80); ctx.stroke(); ctx.lineCap = 'butt'; }
+      ctx.restore();
       if (pn.step === 3) { ctx.strokeStyle = '#7fe0ff'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(pan.cx, pan.cy, Math.min(pan.w, pan.h) * 0.62, -Math.PI / 2, -Math.PI / 2 + mix * Math.PI * 2); ctx.stroke(); ctx.lineCap = 'butt'; }
       // 떡 봉지 (뜯은 뒤엔 손가락 따라 와요)
-      const drawBag = (x, y, rot, open) => {
-        ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-        const w = bag.w, h = bag.h;
-        ctx.fillStyle = 'rgba(235,240,248,0.92)'; ART.rr(ctx, -w / 2, -h / 2 + (open ? h * 0.12 : 0), w, h - (open ? h * 0.12 : 0), 10); ctx.fill();
-        ctx.fillStyle = '#fbf6ea'; for (let k = 0; k < 7; k++) { ctx.save(); ctx.translate(-w * 0.28 + (k % 3) * w * 0.28, -h * 0.05 + Math.floor(k / 3) * h * 0.16); ctx.rotate(0.4 * (k % 2 ? 1 : -1)); ctx.scale(RS * 0.9, RS * 0.9); ART.rr(ctx, -13, -4, 26, 8, 4); ctx.fill(); ctx.restore(); }
-        ctx.fillStyle = '#d8342f'; ART.rr(ctx, -w * 0.38, h * 0.22, w * 0.76, h * 0.18, 8); ctx.fill();
-        txt(tr('bag_label'), 0, h * 0.31, 17 * F * 0.9, '#fff6e6', 'center', w * 0.7);
-        if (!open) { ctx.strokeStyle = '#8aa0b8'; ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-w / 2 + 6, -h / 2 + h * 0.12); ctx.lineTo(w / 2 - 6, -h / 2 + h * 0.12); ctx.stroke(); ctx.setLineDash([]); }
-        ctx.restore();
-      };
+      const drawBag = (x, y, rot, open) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); PR.riceBag(ctx, bag.w, bag.h, open, tr('bag_label')); ctx.restore(); };
       const Db = G.drag && G.drag.kind === 'bag' ? G.drag : null;
       if (pn.step <= 1) {
         if (Db) {
           const over = inPan({ x: Db.x, y: Db.y }, 30);
           drawBag(Db.x, Db.y - bag.h * 0.3, over ? 2.2 : 0.5, true);
-          if (over) for (let k = 0; k < 4; k++) { const q = ((t * 3 + k * 0.25) % 1); ctx.save(); ctx.translate(Db.x + 10 - k * 6, Db.y + q * 60); ctx.rotate(k + t * 5); ctx.scale(RS, RS); ctx.fillStyle = '#fbf6ea'; ART.rr(ctx, -13, -4, 26, 8, 4); ctx.fill(); ctx.restore(); }
+          if (over) for (let k = 0; k < 5; k++) { const q = ((t * 3 + k * 0.2) % 1); PR.riceCake(ctx, Db.x + 14 - k * 7, Db.y + q * 70, k + t * 5, RS, false); }
         } else drawBag(bag.x + bag.w / 2, bag.y + bag.h / 2, 0, pn.step === 1);
         if (pn.step === 0 && G.drag && G.drag.kind === 'tear') { ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(G.drag.x0, bag.y + bag.h * 0.12); ctx.lineTo(G.drag.x, bag.y + bag.h * 0.12); ctx.stroke(); }
+      } else { // 빈 봉지는 옆에 구겨 둬요
+        ctx.save(); ctx.translate(bag.x + bag.w * 0.5, bag.y + bag.h * 0.6); ctx.rotate(-0.25); ctx.scale(0.7, 0.55); ctx.globalAlpha = 0.85;
+        ctx.fillStyle = 'rgba(225,235,245,0.9)'; ART.rr(ctx, -bag.w / 2, -bag.h / 2, bag.w, bag.h, 20); ctx.fill(); ctx.fillStyle = '#c9382a'; ART.rr(ctx, -bag.w * 0.35, 0, bag.w * 0.7, bag.h * 0.22, 8); ctx.fill();
+        ctx.globalAlpha = 1; ctx.restore();
       }
       // 양념 솥과 국자
-      ctx.fillStyle = '#6b6b74'; ctx.beginPath(); ctx.ellipse(pot.x, pot.y + pot.r * 0.15, pot.r * 1.1, pot.r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#b3262a'; ctx.beginPath(); ctx.ellipse(pot.x, pot.y, pot.r * 0.95, pot.r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,180,150,0.5)'; ctx.beginPath(); ctx.ellipse(pot.x - pot.r * 0.3, pot.y - pot.r * 0.15, pot.r * 0.25, pot.r * 0.1, -0.3, 0, Math.PI * 2); ctx.fill();
+      PR.saucePot(ctx, pot.x, pot.y, pot.r, t);
       const Dl = G.drag && G.drag.kind === 'ladle' ? G.drag : null;
-      const lx = Dl ? Dl.x : pot.x + pot.r * 0.35, ly = Dl ? Dl.y : pot.y - pot.r * 0.05;
-      ctx.strokeStyle = '#c8c8d0'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + pot.r * 0.9, ly - pot.r * 1.1); ctx.stroke(); ctx.lineCap = 'butt';
-      ctx.fillStyle = '#c8c8d0'; ctx.beginPath(); ctx.arc(lx, ly, 22 * RS * 0.7, 0, Math.PI * 2); ctx.fill();
-      if (Dl || pn.step === 2) { ctx.fillStyle = '#d8342f'; ctx.beginPath(); ctx.arc(lx, ly, 16 * RS * 0.7, 0, Math.PI * 2); ctx.fill(); }
-      if (pn.step >= 2) { for (let k = 0; k < 3; k++) { ctx.fillStyle = k < pn.scoops ? '#ff6a4a' : 'rgba(255,255,255,0.2)'; ctx.beginPath(); ctx.arc(pot.x - 30 + k * 30, pot.y + pot.r * 1.15, 10, 0, Math.PI * 2); ctx.fill(); } }
+      if (Dl) PR.ladle(ctx, Dl.x, Dl.y, RS * 0.9, true);
+      else PR.ladle(ctx, pot.x + pot.r * 0.35, pot.y - pot.r * 0.02, RS * 0.8, false);
+      if (pn.step >= 2) { for (let k = 0; k < 3; k++) { ctx.fillStyle = k < pn.scoops ? '#ff6a4a' : 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(pot.x - 30 + k * 30, pot.y + pot.r * 1.35, 10, 0, Math.PI * 2); ctx.fill(); } }
       step = tr(['pstep_tear', 'pstep_pour', 'pstep_ladle', 'pstep_stir'][pn.step]);
       const k = (t * 0.8) % 1;
       if (!G.drag) {
@@ -1096,42 +1078,37 @@
       const ct = P.ct, board = WS.board = { x: wx + ww * 0.08, y: cy0 + ch * 0.3, w: ww * 0.84, h: ch * 0.4 };
       const sd = WS.sd = { x0: board.x + board.w * 0.1, x1: board.x + board.w * 0.9, y: board.y + board.h * 0.5, r: Math.min(34, board.h * 0.18) * Math.max(1, S2 / 420) };
       WS.marks = [1, 2, 3, 4].map(k => sd.x0 + (sd.x1 - sd.x0) * k / 5);
-      ctx.fillStyle = '#c69058'; ART.rr(ctx, board.x, board.y, board.w, board.h, 16); ctx.fill();
-      ctx.fillStyle = '#b07a44'; ART.rr(ctx, board.x, board.y + board.h - 14, board.w, 14, 8); ctx.fill();
-      ctx.strokeStyle = 'rgba(120,70,30,0.35)'; ctx.lineWidth = 2; for (let k = 1; k < 5; k++) { ctx.beginPath(); ctx.moveTo(board.x + 14, board.y + board.h * k / 5); ctx.lineTo(board.x + board.w - 14, board.y + board.h * k / 5 + 3); ctx.stroke(); }
-      // 순대 조각: 썬 자리마다 살짝 벌어져요
+      PR.board(ctx, board);
       const edges = [sd.x0].concat(WS.marks, [sd.x1]);
       for (let k = 0; k < 5; k++) {
-        const gapL = k > 0 && ct.cuts.includes(k - 1) ? 6 : 0, gapR = k < 4 && ct.cuts.includes(k) ? 6 : 0;
+        const gapL = k > 0 && ct.cuts.includes(k - 1) ? 7 : 0, gapR = k < 4 && ct.cuts.includes(k) ? 7 : 0;
         const a = edges[k] + gapL, b = edges[k + 1] - gapR;
-        ctx.fillStyle = '#3b2230'; ART.rr(ctx, a, sd.y - sd.r, b - a, sd.r * 2, k === 0 || k === 4 ? sd.r : 6); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.16)'; ART.rr(ctx, a + 4, sd.y - sd.r * 0.75, b - a - 8, sd.r * 0.35, 4); ctx.fill();
-        if (gapR) { ctx.fillStyle = '#5c3346'; ctx.beginPath(); ctx.ellipse(b, sd.y, 4, sd.r * 0.9, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#e8d6c4'; ctx.beginPath(); ctx.arc(b, sd.y - sd.r * 0.3, 1.6, 0, 7); ctx.arc(b, sd.y + sd.r * 0.25, 1.6, 0, 7); ctx.fill(); }
+        PR.sundaeSeg(ctx, a, b, sd.y, sd.r, k === 0, k === 4);
+        if (gapR) PR.sundaeFace(ctx, b, sd.y, sd.r);
+        if (gapL) PR.sundaeFace(ctx, a, sd.y, sd.r);
       }
-      // 썰 자리 점선
-      ctx.strokeStyle = 'rgba(255,240,200,0.75)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255,250,230,0.85)'; ctx.setLineDash([7, 6]); ctx.lineWidth = 3;
       WS.marks.forEach((mx, k) => { if (ct.cuts.includes(k)) return; ctx.beginPath(); ctx.moveTo(mx, sd.y - sd.r - 26); ctx.lineTo(mx, sd.y + sd.r + 26); ctx.stroke(); });
       ctx.setLineDash([]);
-      // 칼
       const Dk = G.drag && G.drag.kind === 'knife' ? G.drag : null;
-      const kx = Dk ? Dk.x : board.x + board.w - 40, ky = Dk ? Dk.y : board.y - 20;
-      ctx.save(); ctx.translate(kx, ky); ctx.rotate(Dk ? 0 : -0.6);
-      ctx.fillStyle = '#dfe4ea'; ctx.beginPath(); ctx.moveTo(-6, -70); ctx.lineTo(10, -70); ctx.lineTo(10, 6); ctx.quadraticCurveTo(2, 14, -6, 4); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(-3, -66, 3, 60);
-      ctx.fillStyle = '#5a3a22'; ART.rr(ctx, -8, -112, 20, 44, 6); ctx.fill();
-      ctx.restore();
+      if (Dk) PR.knife(ctx, Dk.x, Dk.y, 0); else PR.knife(ctx, board.x + board.w - 50, board.y + 10, -1.2);
       step = tr('pstep_cut', { n: CUT_N - ct.cuts.length });
       if (!Dk) { const nx = WS.marks.find((mx, k) => !ct.cuts.includes(k)); if (nx != null) { const k = (t * 1.1) % 1; hand = { x: nx, y: sd.y - sd.r - 30 + (sd.r * 2 + 70) * k }; } }
     } else if (P.job === 'skewer') {
       const sheet = WS.sheet = { x: wx + ww * 0.3, y: cy0 + ch * 0.38, w: ww * 0.4, h: ch * 0.36 };
       WS.stick = { x: sheet.x + sheet.w / 2 - 40, y: cy0 + ch * 0.04, w: 80, h: sheet.y - cy0 - ch * 0.04 };
-      // 어묵 판
-      ctx.fillStyle = '#d9a35a'; ART.rr(ctx, sheet.x, sheet.y, sheet.w, sheet.h, 12); ctx.fill();
-      ctx.strokeStyle = '#b57e3a'; ctx.lineWidth = 3; for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(sheet.x + 10, sheet.y + sheet.h * k / 4); for (let xx = 0; xx <= sheet.w - 20; xx += 20) ctx.lineTo(sheet.x + 10 + xx, sheet.y + sheet.h * k / 4 + (xx / 20 % 2 ? 5 : -5)); ctx.stroke(); }
-      // 꼬치 (끌어내리면 같이 내려가요)
+      // 옆에 쌓인 어묵 판
+      for (let k = 0; k < 3; k++) PR.fishSheet(ctx, wx + ww * 0.05 + k * 3, cy0 + ch * (0.55 - k * 0.04), ww * 0.18, ch * 0.2);
+      PR.fishSheet(ctx, sheet.x, sheet.y, sheet.w, sheet.h);
       const D = G.drag && G.drag.kind === 'skewer' ? G.drag : null, tipY = D ? Math.max(WS.stick.y + 20, D.y) : WS.stick.y + WS.stick.h - 6;
-      ctx.strokeStyle = '#e8d2a6'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(sheet.x + sheet.w / 2, tipY - ch * 0.28); ctx.lineTo(sheet.x + sheet.w / 2, tipY); ctx.stroke(); ctx.lineCap = 'butt';
-      if (D && D.y > sheet.y) { const d2 = Math.min(1, (D.y - sheet.y) / sheet.h); for (let k = 0; k < Math.floor(d2 * 3); k++) { ctx.fillStyle = '#e8b36a'; ART.rr(ctx, sheet.x + sheet.w / 2 - 26 + (k % 2 ? 8 : -8), tipY - 30 - k * 26, 52, 20, 8); ctx.fill(); } }
+      const sx = sheet.x + sheet.w / 2, sw = Math.max(10, S2 * 0.022);
+      PR.stick(ctx, sx, tipY - ch * 0.3, tipY, sw);
+      if (D && D.y > sheet.y) { const d2 = Math.min(1, (D.y - sheet.y) / sheet.h); for (let k = 0; k < Math.floor(d2 * 3); k++) PR.fishFold(ctx, sx + (k % 2 ? 8 : -8), tipY - 34 - k * 30, Math.min(70, sheet.w * 0.5), k % 2); }
+      // 다 만든 꼬치는 오른쪽 통에 꽂혀요
+      const jx = wx + ww * 0.82, jy = cy0 + ch * 0.62;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(jx + 4, jy + ch * 0.2, ww * 0.08, 10, 0, 0, Math.PI * 2); ctx.fill();
+      for (let k = 0; k < Math.min(8, P.skewers); k++) { const bx = jx - ww * 0.05 + (k % 4) * ww * 0.033, top = jy - ch * 0.28 + (k > 3 ? 14 : 0); PR.stick(ctx, bx, top - 10, jy + 10, 6); for (let f = 0; f < 3; f++) PR.fishFold(ctx, bx + (f % 2 ? 4 : -4), top + 8 + f * 18, 34, f % 2); }
+      ctx.fillStyle = '#9aa3ad'; ART.rr(ctx, jx - ww * 0.075, jy, ww * 0.15, ch * 0.2, 8); ctx.fill(); ctx.fillStyle = '#c3cbd3'; ART.rr(ctx, jx - ww * 0.075, jy, ww * 0.15, 10, 5); ctx.fill();
       if (P.sk.anim > 0) outlined(tr('skewered'), sheet.x + sheet.w / 2, sheet.y - 20, 26 * F, '#7fe0ff');
       step = tr('pstep_skewer');
       if (!D) { const k = (t * 0.9) % 1; hand = { x: sheet.x + sheet.w / 2, y: WS.stick.y + 20 + (sheet.y + sheet.h - WS.stick.y) * k }; }
@@ -1139,13 +1116,16 @@
       const dg = P.dg, dc = WS.doughC = { x: wx + ww * 0.58, y: cy0 + ch * 0.52, r: S2 * 0.26 };
       WS.sugar = { x: wx + ww * 0.17, y: cy0 + ch * 0.72, r: S2 * 0.12 };
       const flat = dg.step >= 1 ? 1 : dg.press, rx = dc.r * (0.6 + 0.4 * flat), ry = dc.r * (0.75 - 0.2 * flat);
-      if (dg.step < 3) { ctx.fillStyle = '#f3e1c4'; ctx.beginPath(); ctx.ellipse(dc.x, dc.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.ellipse(dc.x - rx * 0.35, dc.y - ry * 0.35, rx * 0.25, ry * 0.15, -0.4, 0, Math.PI * 2); ctx.fill(); }
+      // 밀가루 뿌린 자리
+      ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.ellipse(dc.x, dc.y + ry * 0.2, dc.r * 1.25, dc.r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+      PR.dough(ctx, dc.x, dc.y, rx, ry, dg.step >= 2);
       if (dg.step === 0) { ctx.strokeStyle = '#7fe0ff'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(dc.x, dc.y, dc.r * 1.1, -Math.PI / 2, -Math.PI / 2 + dg.press * Math.PI * 2); ctx.stroke(); }
-      if (dg.step >= 2) { ctx.fillStyle = '#7a3c12'; ctx.beginPath(); ctx.arc(dc.x, dc.y, dc.r * 0.35, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff3c4'; for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.arc(dc.x + Math.cos(k) * dc.r * 0.2, dc.y + Math.sin(k * 2) * dc.r * 0.15, 3, 0, 7); ctx.fill(); } }
-      // 설탕 그릇
-      const sg = WS.sugar; ctx.fillStyle = '#c99250'; ctx.beginPath(); ctx.arc(sg.x, sg.y, sg.r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#7a3c12'; ctx.beginPath(); ctx.arc(sg.x, sg.y, sg.r * 0.75, 0, Math.PI * 2); ctx.fill();
-      if (G.drag && G.drag.kind === 'spoon') { ctx.strokeStyle = '#c0c0c8'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(G.drag.x + 20, G.drag.y + 40); ctx.lineTo(G.drag.x, G.drag.y); ctx.stroke(); ctx.fillStyle = '#7a3c12'; ctx.beginPath(); ctx.ellipse(G.drag.x, G.drag.y, 14, 9, 0, 0, 7); ctx.fill(); }
-      if (G.drag && G.drag.kind === 'fold') { const k = Math.max(0, Math.min(1, (G.drag.y0 - G.drag.y) / (dc.r * 0.8))); ctx.fillStyle = 'rgba(243,225,196,0.95)'; ctx.beginPath(); ctx.ellipse(dc.x, dc.y + rx * (1 - k) * 0.2, rx * (1 - 0.35 * k), ry * (1 - 0.5 * k) + 4, 0, Math.PI, Math.PI * 2); ctx.fill(); }
+      if (dg.pressing) { ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.ellipse(dc.x, dc.y, rx * 0.5, ry * 0.4, 0, 0, Math.PI * 2); ctx.fill(); }
+      const sg = WS.sugar; PR.sugarBowl(ctx, sg.x, sg.y, sg.r);
+      if (G.drag && G.drag.kind === 'spoon') PR.spoon(ctx, G.drag.x, G.drag.y);
+      if (G.drag && G.drag.kind === 'fold') { const k = Math.max(0, Math.min(1, (G.drag.y0 - G.drag.y) / (dc.r * 0.8))); ctx.save(); ctx.beginPath(); ctx.rect(dc.x - rx - 4, dc.y - ry * 2, rx * 2 + 8, ry * 2 + ry * (1 - k)); ctx.clip(); PR.dough(ctx, dc.x, dc.y + ry * (1 - k) * 0.4, rx * (1 - 0.3 * k), ry * (1 - 0.45 * k), false); ctx.restore(); }
+      // 다 만든 반죽은 쟁반에
+      for (let k = 0; k < Math.min(6, P.dough); k++) PR.dough(ctx, wx + ww * 0.84 + (k % 2) * 38 - 19, cy0 + ch * 0.12 + Math.floor(k / 2) * 46, 20, 15, false);
       step = tr(['pstep_press', 'pstep_fill', 'pstep_fold'][dg.step]);
       if (dg.step === 0 && !dg.pressing) hand = { x: dc.x, y: dc.y };
       else if (dg.step === 1 && !G.drag) { const k = (t * 0.8) % 1; hand = { x: sg.x + (dc.x - sg.x) * k, y: sg.y + (dc.y - sg.y) * k }; }
