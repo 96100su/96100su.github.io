@@ -26,7 +26,7 @@
   function freshSave() {
     const menus = {};
     MENUS.forEach(m => { menus[m] = { u: B.menus[m].unlockCost === 0 ? 1 : 0, p: 1, s: 1, b: 1, h: 0 }; });
-    return { v: 1, coins: 0, night: 1, seats: B.startSeats, menus, tut: 0, goal: 0, muted: false, lang: null, last: Date.now(), served: 0 };
+    return { v: 1, coins: 0, night: 1, seats: B.startSeats, menus, owner: { s: 1, t: 1 }, tut: 0, goal: 0, muted: false, lang: null, last: Date.now(), served: 0 };
   }
   let S = freshSave();
 
@@ -39,6 +39,10 @@
   const costS = m => Math.round(M(m).speedCost * Math.pow(M(m).speedGrowth, S.menus[m].s - 1));
   const costB = m => Math.round(M(m).batchCost * Math.pow(M(m).batchGrowth, S.menus[m].b - 1));
   const seatCost = () => B.seatCosts[S.seats - B.startSeats];
+  const ownerSpeed = () => B.owner.speed * Math.pow(B.owner.speedMult, S.owner.s - 1);
+  const trayCap = () => B.owner.tray + (S.owner.t - 1);
+  const costWalk = () => Math.round(B.owner.speedCost * Math.pow(B.owner.speedGrowth, S.owner.s - 1));
+  const costTray = () => B.owner.trayCosts[S.owner.t - 1];
 
   // ---------- 화면 ----------
   const cv = document.getElementById('game'), ctx = cv.getContext('2d');
@@ -52,7 +56,7 @@
       L = { top: 66, canopyY: 92, groundY: 330, counterY: 445, sY: 543, sW: 250, sH: 124,
         stations: [330 + dx, 640 + dx, 950 + dx],
         slots: [552, 728, 376, 904, 200, 1080].map(x => ({ x: x + dx, y: 452, s: 1.12 })),
-        rec: { x: 600 + dx, y: 675, w: 500, h: 72 }, shop: { x: W - 170, y: 675, w: 250, h: 72 },
+        ownerY: 548, rec: { x: 600 + dx, y: 675, w: 500, h: 72 }, shop: { x: W - 170, y: 675, w: 250, h: 72 },
         jar: { x: 95, y: 705 }, rush: { x: W / 2, y: 215, w: 330, h: 66 }, goal: { x: 14, y: 100, w: 470 } };
     } else {
       const e = H - 1280, d = e * 0.75; // 남는 높이는 주로 하늘과 골목에
@@ -60,7 +64,7 @@
         stations: [125, 360, 595],
         slots: [{ x: 360, y: 676 + d, s: 1.15 }, { x: 140, y: 676 + d, s: 1.15 }, { x: 580, y: 676 + d, s: 1.15 },
           { x: 250, y: 520 + d, s: 0.92 }, { x: 470, y: 520 + d, s: 0.92 }, { x: 650, y: 520 + d, s: 0.92 }],
-        rec: { x: 360, y: 1010 + d, w: 670, h: 100 }, shop: { x: 300, y: 1140 + d, w: 440, h: 88 },
+        ownerY: 800 + d, rec: { x: 360, y: 1010 + d, w: 670, h: 100 }, shop: { x: 300, y: 1140 + d, w: 440, h: 88 },
         jar: { x: 630, y: 1215 + d }, rush: { x: 360, y: 300 + e * 0.3, w: 380, h: 76 }, goal: { x: 14, y: 118, w: 692 } };
     }
   }
@@ -82,6 +86,7 @@
     ui.style.setProperty('--s', scale * (portrait ? 1.35 : 1));
     layout();
     bg = ART.buildBackground(W, H, L);
+    G.owner.x = Math.max(60, Math.min(W - 60, G.owner.x || W / 2));
     if (G.customers) G.customers.forEach(c => { const sl = L.slots[c.slot]; if (sl && c.state === 'wait') { c.x = sl.x; c.y = sl.y; } });
     if (wasPortrait !== portrait && G.overlay === 'shop') renderShop();
   }
@@ -90,6 +95,7 @@
   const G = {
     t: 0, nightT: 0, closeT: 0, phase: 'night', customers: [], spawnT: 0.8, st: {}, fx: [], flyers: [], coinsFly: [],
     earn: 0, served: 0, lost: 0, boostT: 0, rushLeft: 0, rushT: 0, overlay: null, adPause: false,
+    owner: { x: 640, queue: [], cur: null, carry: [], busyT: 0, walking: false, dir: 1, face: 'down', faceT: 0 }, keys: { l: false, r: false },
     tutT: 0, gumihoForced: false, toast: null, hudPulse: 0, shake: {}, hits: [], nextId: 1, goalPop: 0, flipHinted: false, doubled: false
   };
   function resetStations() { MENUS.forEach(m => { G.st[m] = { stock: 0, cook: -1, phase: 0, flipNeed: false, helperT: 0, serveT: 0 }; }); }
@@ -148,12 +154,78 @@
       else { SFX.nope(); G.shake[m] = 0.3; }
       return;
     }
-    if (st.flipNeed) { st.flipNeed = false; st.phase = 1; st.cook = 0; SFX.flip(); G.flipHinted = true; return; }
+    enqueue({ k: 'st', m });
+  }
+
+  // ---------- 주인 ----------
+  function enqueue(a) {
+    const o = G.owner;
+    if (o.queue.length >= B.owner.queueMax) { SFX.nope(); return; }
+    o.queue.push(a); SFX.tap();
+  }
+  function dropCarry() {
+    const o = G.owner; if (!o.carry.length) return;
+    o.carry.length = 0; SFX.flip(); floatText(o.x, L.ownerY - 160, '×', '#ff8a7a');
+  }
+  function tapCustomer(c) { enqueue({ k: 'cu', id: c.id }); }
+  // 조리대에서 하는 일: 뒤집기 > 집기 > 굽기 시작. 'wait'이면 그 자리에서 기다림
+  function stationAct(m, canWait) {
+    const st = G.st[m], o = G.owner;
+    if (st.flipNeed) { st.flipNeed = false; st.phase = 1; st.cook = 0; SFX.flip(); G.flipHinted = true; return canWait ? 'wait' : 'done'; }
     if (st.stock > 0) {
-      if (!serve(m)) { G.shake[m] = 0.25; SFX.nope(); }
-      return;
+      const free = trayCap() - o.carry.length;
+      if (free <= 0) { floatText(o.x, L.ownerY - 150, tr('full'), '#ffb03c'); SFX.nope(); return 'done'; }
+      const n = Math.min(free, st.stock);
+      for (let i = 0; i < n; i++) o.carry.push(m);
+      st.stock -= n; SFX.serve();
+      return 'done';
     }
-    if (st.cook < 0) startCook(m); else SFX.tap();
+    if (st.cook < 0) { startCook(m); return canWait ? 'wait' : 'done'; }
+    return canWait ? 'wait' : 'done';
+  }
+  function deliverTo(c) {
+    const o = G.owner; let n = 0;
+    for (let i = o.carry.length - 1; i >= 0; i--) {
+      const m = o.carry[i];
+      const it = c.items.find(x => x.m === m && !x.sent);
+      if (!it) continue;
+      it.sent = true; o.carry.splice(i, 1); n++;
+      G.flyers.push({ m, x0: o.x, y0: L.ownerY - 185, x1: c.x, y1: c.y - 170 * L.slots[c.slot].s, t: -n * 0.06, dur: 0.22, c, it });
+    }
+    if (n) { SFX.serve(); o.face = 'up'; o.faceT = 0.45; } else { SFX.nope(); floatText(c.x, c.y - 60, '?', '#fff6e6'); }
+    return n;
+  }
+  function updateOwner(dt) {
+    const o = G.owner, sp = ownerSpeed();
+    if (o.faceT > 0) { o.faceT -= dt; if (o.faceT <= 0) o.face = 'down'; }
+    const man = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0);
+    if (man) { o.queue.length = 0; o.cur = null; o.busyT = 0; o.x = Math.max(50, Math.min(W - 50, o.x + man * sp * dt)); o.dir = man; o.walking = true; return; }
+    if (o.busyT > 0) { o.busyT -= dt; o.walking = false; return; }
+    if (!o.cur) { o.cur = o.queue.shift() || null; if (!o.cur) { o.walking = false; return; } }
+    const a = o.cur; let tx, c = null;
+    if (a.k === 'st') tx = L.stations[MENUS.indexOf(a.m)];
+    else { c = G.customers.find(x => x.id === a.id && x.state === 'wait'); if (!c) { o.cur = null; return; } tx = c.x; }
+    const dx = tx - o.x, step = sp * dt;
+    if (Math.abs(dx) > step) { o.x += Math.sign(dx) * step; o.dir = Math.sign(dx); o.walking = true; return; }
+    o.x = tx; o.walking = false;
+    if (a.k === 'st') {
+      const r = stationAct(a.m, o.queue.length === 0);
+      if (r === 'wait' && o.queue.length === 0) return; // 다 될 때까지 기다렸다가 집어요
+      o.cur = null; o.busyT = B.owner.actPause;
+    } else { deliverTo(c); o.cur = null; o.busyT = B.owner.actPause; }
+  }
+  // 키보드: 지금 선 자리에서 일하기
+  function interact() {
+    const o = G.owner; o.queue.length = 0; o.cur = null;
+    let best = null, bd = 80;
+    for (const c of G.customers) if (c.state === 'wait' && o.carry.some(m => custNeeds(c, m))) { const d = Math.abs(c.x - o.x); if (d < bd) { bd = d; best = c; } }
+    if (best) { deliverTo(best); o.busyT = B.owner.actPause; return; }
+    let si = -1; bd = L.sW * 0.55;
+    L.stations.forEach((x, i) => { const d = Math.abs(x - o.x); if (d < bd) { bd = d; si = i; } });
+    if (si < 0) { SFX.nope(); return; }
+    const m = MENUS[si];
+    if (!S.menus[m].u) { tapStation(m); return; }
+    stationAct(m, false); o.busyT = B.owner.actPause;
   }
 
   function updateStations(dt) {
@@ -313,6 +385,8 @@
       if (s.b < mm.batchMax) list.push({ id: 'batch:' + m, kind: 'batch', m, cost: costB(m), label: tr('up_batch', { m: mName(m) }), buy: () => { s.b++; } });
       if (!s.h) list.push({ id: 'helper:' + m, kind: 'helper', m, cost: mm.helperCost, label: tr('up_helper', { m: mName(m) }), buy: () => { s.h = 1; } });
     }
+    if (S.owner.s < B.owner.speedMax) list.push({ id: 'walk', kind: 'walk', cost: costWalk(), label: tr('up_walk'), buy: () => { S.owner.s++; } });
+    if (S.owner.t - 1 < B.owner.trayCosts.length) list.push({ id: 'tray', kind: 'tray', cost: costTray(), label: tr('up_tray'), buy: () => { S.owner.t++; } });
     if (S.seats - B.startSeats < B.seatCosts.length) list.push({ id: 'seat', kind: 'seat', cost: seatCost(), label: tr('up_seat'), buy: () => { S.seats++; } });
     return list;
   }
@@ -356,6 +430,7 @@
       const d = JSON.parse(raw), f = freshSave();
       S = Object.assign(f, d);
       MENUS.forEach(m => { S.menus[m] = Object.assign(f.menus[m], (d.menus || {})[m] || {}); });
+      S.owner = Object.assign(f.owner, d.owner || {});
     } catch (e) {}
   }
   function offlineRate() {
@@ -375,6 +450,9 @@
       c.fillStyle = '#c23b2e'; ART.rr(c, 16, 22, 48, 14, 7); c.fill();
       c.fillStyle = '#8a5432'; c.fillRect(22, 34, 7, 34); c.fillRect(51, 34, 7, 34); c.fillRect(22, 52, 36, 5);
     });
+    icons.owner = mk(80, 80, c => ART.owner(c, 40, 160, 0.5, 'down', 0, false, 1, false));
+    icons.walk = mk(80, 80, c => { c.fillStyle = '#d8342f'; ART.rr(c, 14, 36, 50, 22, 10); c.fill(); c.fillStyle = '#fff'; c.fillRect(14, 52, 54, 8); c.fillStyle = '#ffd37a'; c.fillRect(30, 40, 4, 10); c.fillRect(40, 40, 4, 10); });
+    icons.tray = mk(80, 80, c => { ART.tray(c, 40, 56, 1); ART.food(c, 'tteok', 28, 44, 0.8); ART.food(c, 'hotteok', 54, 46, 0.7); });
     icons.helper = mk(80, 80, c => {
       c.fillStyle = '#fff'; c.beginPath(); c.arc(28, 34, 13, 0, 7); c.arc(40, 26, 15, 0, 7); c.arc(53, 34, 13, 0, 7); c.fill();
       c.fillRect(26, 36, 29, 18); c.fillStyle = '#ddd'; c.fillRect(26, 50, 29, 6);
@@ -403,6 +481,9 @@
       h += shopRow(icons[m], tr('up_batch', { m: mName(m) }), tr('batch_now', { v: batch(m) }), find('batch:' + m), tr('lv', { n: s.b }));
       h += shopRow(icons.helper, tr('up_helper', { m: mName(m) }), s.h ? tr('hired') : tr('helper_desc'), find('helper:' + m));
     }
+    h += `<div class="sec"><img src="${icons.owner}" alt=""><span>${esc(tr('owner_row'))}</span></div>`;
+    h += shopRow(icons.walk, tr('up_walk'), tr('walk_now'), find('walk'), tr('lv', { n: S.owner.s }));
+    h += shopRow(icons.tray, tr('up_tray'), tr('tray_now', { v: trayCap() }), find('tray'));
     h += `<div class="sec"><img src="${icons.seat}" alt=""><span>${esc(tr('seats_row'))}</span></div>`;
     h += shopRow(icons.seat, tr('up_seat'), tr('seats_now', { v: S.seats }), find('seat'));
     h += `</div><button class="big close" data-act="close">${esc(tr('shop_close'))}</button></div>`;
@@ -422,7 +503,7 @@
   function nextNight() {
     const finished = S.night;
     const go = () => {
-      S.night++; G.nightT = 0; G.phase = 'night'; G.earn = 0; G.served = 0; G.lost = 0; G.spawnT = 1; G.rushLeft = 0;
+      S.night++; G.nightT = 0; G.phase = 'night'; G.earn = 0; G.served = 0; G.lost = 0; G.spawnT = 1; G.rushLeft = 0; G.owner.carry = []; G.owner.queue = []; G.owner.cur = null;
       resetStations(); closeOverlay(); save(); checkGoal(); SDK.gameplayStart();
     };
     if (finished >= 2) SDK.ad('midgame', go); else go();
@@ -461,7 +542,7 @@
     else if (a === 'mute') { S.muted = !S.muted; SFX.setMuted(S.muted); save(); showSettings(); }
     else if (a === 'ko' || a === 'en') { setLang(a); S.lang = a; save(); showSettings(); }
     else if (a === 'reset') {
-      if (b.dataset.armed) { SDK.remove(SAVE_KEY); S = freshSave(); S.lang = lang; G.customers = []; resetStations(); G.nightT = 0; G.phase = 'night'; G.spawnT = 0.8; G.earn = 0; G.served = 0; G.lost = 0; G.gumihoForced = false; closeOverlay(); save(); SDK.gameplayStart(); }
+      if (b.dataset.armed) { SDK.remove(SAVE_KEY); S = freshSave(); S.lang = lang; G.customers = []; resetStations(); G.owner.carry = []; G.owner.queue = []; G.owner.cur = null; G.nightT = 0; G.phase = 'night'; G.spawnT = 0.8; G.earn = 0; G.served = 0; G.lost = 0; G.gumihoForced = false; closeOverlay(); save(); SDK.gameplayStart(); }
       else { b.dataset.armed = '1'; b.textContent = tr('reset_confirm'); }
     }
   });
@@ -507,6 +588,7 @@
     // 카운터가 발을 가림
     const cyTop = L.counterY - 16;
     ctx.drawImage(bg, 0, cyTop, W, H - cyTop, 0, cyTop, W, H - cyTop);
+    drawOwner(t);
 
     // 새벽 빛
     if (G.phase === 'dawn' || G.phase === 'closing') {
@@ -519,6 +601,7 @@
     drawStations(t);
     ART.drawCanopy(ctx, W, L, t);
     drawCustomerUI(t);
+    drawQueue();
 
     // 날아가는 음식
     for (const f of G.flyers) {
@@ -551,6 +634,31 @@
     ctx.restore();
   }
 
+  function drawOwner(t) {
+    const o = G.owner, s = portrait ? 1.15 : 1.05;
+    const carrying = o.carry.length > 0;
+    ART.owner(ctx, o.x, L.ownerY, s, o.face, t, o.walking, o.dir, carrying);
+    hit(o.x - 40, L.ownerY - 165 * s, 80, 75 * s, () => dropCarry());
+    if (carrying) {
+      const ty = L.ownerY - 176 * s;
+      ART.tray(ctx, o.x, ty + 14, 0.9 + o.carry.length * 0.12);
+      o.carry.forEach((m, i) => ART.food(ctx, m, o.x + (i - (o.carry.length - 1) / 2) * 30, ty - 4 - (i % 2) * 4, 0.85));
+    }
+  }
+  function drawQueue() {
+    const o = G.owner, list = (o.cur ? [o.cur] : []).concat(o.queue);
+    const seen = {};
+    list.forEach((a, i) => {
+      let x, y;
+      if (a.k === 'st') { const si = MENUS.indexOf(a.m); x = L.stations[si] - L.sW * 0.36; y = L.sY - L.sH * 0.52; }
+      else { const c = G.customers.find(q => q.id === a.id); if (!c) return; x = c.x - 52; y = c.y - 178 * L.slots[c.slot].s; }
+      const key = Math.round(x) + ':' + Math.round(y); const k = seen[key] = (seen[key] || 0) + 1;
+      x += (k - 1) * 26;
+      ctx.fillStyle = i === 0 ? '#ffd37a' : 'rgba(255,211,122,0.75)'; ctx.beginPath(); ctx.arc(x, y, 14 * F, 0, Math.PI * 2); ctx.fill();
+      txt(String(i + 1), x, y + 1, 17 * F, '#3a1a08');
+    });
+  }
+
   function drawStations(t) {
     for (let i = 0; i < 3; i++) {
       const m = MENUS[i], st = G.st[m], s = S.menus[m];
@@ -569,11 +677,11 @@
       const labY = cy + h * 0.5 + 6;
       if (!s.u) {
         const cost = M(m).unlockCost, ok = S.coins >= cost;
-        pill(cx - 90, labY - 18, 180, 36, ok ? '#ff9a3c' : 'rgba(30,18,30,0.8)');
-        ART.coin(ctx, cx - 62, labY, 11);
-        txt(fmt(cost), cx - 44, labY + 1, 22 * F * 0.85, ok ? '#3a1a08' : '#fff6e6', 'left');
-        if (ok) { ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.5; ART.sparkle(ctx, cx + 60, labY - 20, 9); ctx.globalAlpha = 1; }
-        txt(mName(m), cx, cy - h * 0.42, 20 * F, '#e9d7a6');
+        pill(cx - 100, labY - 18, 200, 36, ok ? '#ff9a3c' : 'rgba(30,18,30,0.8)');
+        txt(mName(m), cx - 30, labY + 1, 19 * F * 0.85, ok ? '#3a1a08' : '#e9d7a6', 'center', 100);
+        ART.coin(ctx, cx + 32, labY, 10);
+        txt(fmt(cost), cx + 46, labY + 1, 20 * F * 0.85, ok ? '#3a1a08' : '#fff6e6', 'left');
+        if (ok) { ctx.globalAlpha = 0.5 + Math.sin(t * 5) * 0.5; ART.sparkle(ctx, cx + 92, labY - 20, 9); ctx.globalAlpha = 1; }
       } else {
         pill(cx - 74, labY - 16, 148, 32, 'rgba(40,20,14,0.7)');
         txt(mName(m) + '  ' + price(m), cx - 8, labY + 1, 19 * F * 0.85, '#fff6e6', 'center', 118);
@@ -631,6 +739,7 @@
         if (r > 0) pill(-bw / 2 + 8, 8, Math.max(10, (bw - 16) * r), 10, r > 0.5 ? '#5fd37a' : r > 0.25 ? '#ffb03c' : '#ff5a4a');
       }
       ctx.restore();
+      if (c.state === 'wait') { const hw = 70 * Math.max(0.9, s); hit(c.x - hw, by - 80, hw * 2, c.y - by + 70, () => tapCustomer(c)); }
       // 붙잡기 (광고)
       if (c.type === 'gumiho' && c.state === 'wait' && S.night >= 2 && !c.held && c.pat / c.maxPat < 0.4 && c.pat > 0) {
         const hw = 170 * F, hh = 46 * F, hx = c.x - hw / 2, hy = c.y - 40 * s - hh;
@@ -662,6 +771,8 @@
     hit(sx - 30, 0, 60, L.top, () => { S.muted = !S.muted; SFX.setMuted(S.muted); save(); });
     ART.iconGear(ctx, gx, L.top / 2);
     hit(gx - 30, 0, 60, L.top, () => showSettings());
+    // PC 키 안내
+    if (!portrait && !G.usedTouch && S.night <= 2 && S.tut >= 1) txt(tr('keys_help'), W - 24, L.top + 20, 16, 'rgba(255,246,230,0.75)', 'right');
     // 돈 2배 중
     if (G.boostT > 0) {
       const bx = portrait ? W / 2 : W / 2 + 190, by2 = L.top + 20;
@@ -698,7 +809,7 @@
       ctx.fillStyle = ok ? '#ffbb6a' : '#5b3b4d'; ART.rr(ctx, -r.w / 2 + 6, -r.h / 2 + 5, r.w - 12, r.h * 0.42, 14); ctx.fill();
       const ic = u.m ? u.m : null;
       if (ic) ART.food(ctx, ic, -r.w / 2 + 44, 2, portrait ? 1.3 : 1);
-      else { ctx.drawImage(iconImgs.seat, -r.w / 2 + 14, -r.h / 2 + 4, r.h - 8, r.h - 8); }
+      else { ctx.drawImage(iconImgs[u.kind] || iconImgs.seat, -r.w / 2 + 14, -r.h / 2 + 4, r.h - 8, r.h - 8); }
       txt(u.label, -r.w / 2 + 84 * (portrait ? 1.2 : 1), 1, 24 * F, ok ? '#3a1a08' : '#e6cfd6', 'left', r.w - 250 * (portrait ? 1.2 : 1));
       pill(r.w / 2 - 140 * (portrait ? 1.25 : 1), -20 * F, 128 * (portrait ? 1.25 : 1), 40 * F, ok ? '#3a1a08' : 'rgba(0,0,0,0.35)');
       ART.coin(ctx, r.w / 2 - 116 * (portrait ? 1.25 : 1), 0, 12 * F);
@@ -736,11 +847,18 @@
   function drawTutorial(t) {
     if (G.overlay) return;
     let hx = null, hy = null;
-    if (S.tut === 0 && G.customers.some(c => c.state === 'wait')) { hx = L.stations[0]; hy = L.sY - 10; }
+    const o = G.owner;
+    const guide = () => {
+      const c = G.customers.find(q => q.state === 'wait' && o.carry.some(m => custNeeds(q, m)));
+      if (c) { hx = c.x; hy = c.y - 40; return; }
+      if (o.cur || o.queue.length) return;
+      if (G.customers.some(q => q.state === 'wait')) { hx = L.stations[0]; hy = L.sY - 10; }
+    };
+    if (S.tut === 0) guide();
     else if (S.tut === 1) {
       const c0 = costP('tteok');
       if (S.coins >= c0) { S.tut = 2; }
-      else if (G.served < 2 && G.customers.some(c => c.state === 'wait')) { hx = L.stations[0]; hy = L.sY - 10; }
+      else if (G.served < 2) guide();
     }
     if (S.tut === 2) { hx = L.rec.x - L.rec.w * 0.15; hy = L.rec.y - 4; }
     // 처음 뒤집기
@@ -753,6 +871,7 @@
   cv.addEventListener('pointerdown', e => {
     e.preventDefault();
     SFX.unlock();
+    if (e.pointerType === 'touch') G.usedTouch = true;
     if (G.overlay || G.adPause) return;
     const p = toLogical(e);
     for (let i = G.hits.length - 1; i >= 0; i--) {
@@ -762,13 +881,20 @@
       }
     }
   });
+  const keyDir = k => (k === 'arrowleft' || k === 'a') ? 'l' : (k === 'arrowright' || k === 'd') ? 'r' : null;
+  window.addEventListener('keyup', e => { const d = keyDir(e.key.toLowerCase()); if (d) G.keys[d] = false; });
+  window.addEventListener('blur', () => { G.keys.l = G.keys.r = false; });
   window.addEventListener('keydown', e => {
     if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
     SFX.unlock();
-    if (G.overlay || G.adPause || e.repeat) return;
-    const k = e.key.toLowerCase();
+    const k = e.key.toLowerCase(), d = keyDir(k);
+    if (G.overlay || G.adPause) { G.keys.l = G.keys.r = false; return; }
+    if (d) { G.keys[d] = true; G.usedKeys = true; return; }
+    if (e.repeat) return;
     if (k === '1' || k === '2' || k === '3') tapStation(MENUS[+k - 1]);
-    else if (k === 'u' || k === 'enter' || k === ' ') buyUpgrade(recommended());
+    else if (k === ' ' || k === 'enter' || k === 'arrowup' || k === 'arrowdown' || k === 'w' || k === 'e') { G.usedKeys = true; interact(); }
+    else if (k === 'u') buyUpgrade(recommended());
+    else if (k === 'x' || k === 'q') dropCarry();
     else if (k === 's' && S.tut >= 3) openShop();
     else if (k === 'm') { S.muted = !S.muted; SFX.setMuted(S.muted); save(); }
   });
@@ -785,7 +911,7 @@
     G.t += dt;
     const running = !G.adPause && !G.overlay;
     if (running) {
-      updateSpawns(dt); updateStations(dt); updateCustomers(dt); updateNight(dt);
+      updateSpawns(dt); updateStations(dt); updateOwner(dt); updateCustomers(dt); updateNight(dt);
       checkGoal();
     }
     updateFx(running ? dt : dt * 0.5);
@@ -807,7 +933,8 @@
     SFX.muted = !!S.muted;
     try { await Promise.race([document.fonts.load('24px Jua'), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     makeIcons();
-    iconImgs.seat = new Image(); iconImgs.seat.src = icons.seat;
+    for (const k of ['seat', 'walk', 'tray']) { iconImgs[k] = new Image(); iconImgs[k].src = icons[k]; }
+    G.owner.x = L.stations[0];
     // 다시 왔을 때 보상
     const away = (Date.now() - (S.last || Date.now())) / 1000;
     if (away > 60 && MENUS.some(m => S.menus[m].h)) {
@@ -823,6 +950,6 @@
     last = performance.now();
     requestAnimationFrame(frame);
   }
-  window.__mss = { G, S: () => S, L: () => L, tapStation, buyUpgrade, recommended, upgrades, openShop, get W() { return W; }, get H() { return H; } };
+  window.__mss = { G, S: () => S, L: () => L, tapStation, tapCustomer, enqueue, buyUpgrade, recommended, upgrades, openShop, get W() { return W; }, get H() { return H; } };
   boot();
 })();

@@ -18,6 +18,15 @@ window.BALANCE = {
   helperServeDelay: 0.55,
   helperCookDelay: 0.35,
 
+  // 주인 (직접 걸어 다니며 굽고 내주기)
+  owner: {
+    speed: 470,               // 걷는 속도 (화면 점/초)
+    speedMult: 1.12, speedMax: 6, speedCost: 50, speedGrowth: 1.8,
+    tray: 2, trayMax: 4, trayCosts: [140, 480], // 한 번에 드는 개수와 쟁반 키우기 값
+    actPause: 0.12,           // 굽기·집기·내주기 한 번에 걸리는 시간(초)
+    queueMax: 6               // 미리 눌러 둘 수 있는 일 수
+  },
+
   menus: {
     tteok: {
       unlockCost: 0, price: 5, priceInc: 3, cook: 1.5, batch: 1, flip: false,

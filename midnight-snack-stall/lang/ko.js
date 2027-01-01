@@ -53,5 +53,12 @@ window.LANG.ko = {
   reset_confirm: '한 번 더 누르면 모두 지워져요',
   settings: '설정',
   closing: '곧 문 닫아요',
+  up_walk: '빨리 걷기',
+  up_tray: '쟁반 키우기',
+  owner_row: '사장님 (나)',
+  walk_now: '걷는 속도',
+  tray_now: '한 번에 {v}개 들기',
+  full: '손이 꽉 찼어요!',
+  keys_help: '← → 움직이기 · 스페이스 굽기/내주기',
   tip: '팁'
 };

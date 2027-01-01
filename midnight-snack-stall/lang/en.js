@@ -53,5 +53,12 @@ window.LANG.en = {
   reset_confirm: 'Tap again to erase all progress',
   settings: 'Settings',
   closing: 'Closing soon',
+  up_walk: 'Walk faster',
+  up_tray: 'Bigger tray',
+  owner_row: 'You (the owner)',
+  walk_now: 'Walking speed',
+  tray_now: 'Carry {v} at once',
+  full: 'Hands full!',
+  keys_help: '← → move · Space serve/cook',
   tip: 'tip'
 };
