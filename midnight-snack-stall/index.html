@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Midnight Snack Stall</title>
+<meta name="claude:search" content="A small night market tycoon game. You run a Korean street food stall at night, cooking tteokbokki, fish cakes and hotteok for playful ghost customers like a little goblin, an egg ghost and a nine-tailed fox, then spend coins to grow the stall. Warm lantern-lit alley art drawn in code, tap or click to cook and serve, works on phones and desktop browsers. Similar to cooking and idle tycoon games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#0a1230;overflow:hidden;touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{font-family:"Jua","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff6e6}
+#game{position:fixed;left:0;top:0;display:block}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font-size:22px;color:#ffd37a;background:#0a1230}
+#ui{position:fixed;pointer-events:none;--s:1;font-size:calc(var(--s)*22px)}
+#ui.on{pointer-events:auto;background:rgba(6,4,18,.55);display:grid;place-items:center}
+#ui .card,#ui .sheet{background:#2a1a2e;border:calc(var(--s)*4px) solid #ff9a3c;border-radius:calc(var(--s)*22px);
+  box-shadow:0 10px 40px rgba(0,0,0,.5);padding:calc(var(--s)*22px);width:min(88%,calc(var(--s)*560px));text-align:center}
+#ui .sheet{width:min(94%,calc(var(--s)*760px));max-height:90%;display:flex;flex-direction:column;padding:calc(var(--s)*16px)}
+#ui h2{margin:0 0 .5em;font-weight:400;font-size:1.35em;color:#ffd37a}
+#ui p{margin:.2em 0 .8em;font-size:.9em;opacity:.9}
+#ui .head{display:flex;align-items:center;justify-content:space-between;gap:.6em;margin-bottom:.4em}
+#ui .head h2{margin:0}
+#ui .money{display:flex;align-items:center;gap:.25em;font-size:1.15em;color:#ffe27a}
+#ui .ci{width:1em;height:1em;vertical-align:-.12em;margin-right:.15em}
+#ui .list{overflow-y:auto;flex:1;min-height:0;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-right:.2em}
+#ui .sec{display:flex;align-items:center;gap:.4em;margin:.7em 0 .3em;color:#ffb066;font-size:1em;text-align:left}
+#ui .sec img{width:1.6em;height:1.6em}
+#ui .row{display:flex;align-items:center;gap:.6em;background:#3b2740;border-radius:.6em;padding:.45em .6em;margin:.3em 0;text-align:left}
+#ui .row .ic{width:2em;height:2em;flex:none}
+#ui .row .tx{flex:1;display:flex;flex-direction:column;min-width:0}
+#ui .row b{font-weight:400;font-size:.95em}
+#ui .row small{font-size:.72em;opacity:.75}
+#ui button{font:inherit;border:0;cursor:pointer;color:#3a1a08}
+#ui .buy{flex:none;min-width:5.4em;min-height:2.2em;border-radius:.6em;background:#5b3b4d;color:#e6cfd6;font-size:.9em;padding:.2em .6em}
+#ui .buy.ok{background:#ff9a3c;color:#3a1a08}
+#ui .maxed{flex:none;min-width:5.4em;text-align:center;color:#5fd37a;font-size:.9em}
+#ui .big{display:block;width:100%;min-height:2.4em;margin-top:.55em;border-radius:.7em;font-size:1.05em;background:#ff9a3c}
+#ui .big.go{background:#ffd37a}
+#ui .big.close{background:#c8322c;color:#fff6e6;flex:none}
+#ui .big.ad{background:#5fd37a}
+#ui .big em{font-style:normal;font-size:.7em;background:#2b1b12;color:#ffd37a;border-radius:.4em;padding:.05em .4em;margin-left:.3em;vertical-align:.1em}
+#ui .big:disabled{opacity:.5}
+#ui .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5em;margin:.4em 0 .6em}
+#ui .stats div{background:#3b2740;border-radius:.6em;padding:.5em .3em;display:flex;flex-direction:column;gap:.2em}
+#ui .stats small{font-size:.7em;opacity:.8}
+#ui .stats b{font-weight:400;font-size:1.3em;color:#ffe27a}
+#ui .bigcoin{font-size:2em;color:#ffe27a;margin:.2em 0 .3em}
+#ui .opt{display:flex;align-items:center;gap:.5em;margin:.5em 0;justify-content:center;flex-wrap:wrap}
+#ui .opt span{min-width:4em;text-align:left}
+#ui .tog{min-height:2.1em;min-width:4.5em;border-radius:.6em;background:#5b3b4d;color:#fff6e6;padding:0 .7em}
+#ui .tog.sel{background:#ffd37a;color:#3a1a08}
+#ui .small{margin-top:.6em;background:none;color:#e6a0a0;text-decoration:underline;font-size:.8em;min-height:2em}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="loading">Midnight Snack Stall</div>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<script src="data/balance.js"></script>
+<script src="lang/en.js"></script>
+<script src="lang/ko.js"></script>
+<script src="js/sdk.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
