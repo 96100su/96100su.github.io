@@ -238,7 +238,7 @@
     if (st.stock > 0) {
       const free = trayCap() - o.carry.length;
       if (free <= 0) { floatText(o.x, L.ownerY - 170, tr('full'), '#ffb03c'); SFX.nope(); return 'done'; }
-      const n = Math.min(free, st.stock);
+      const n = 1; // 한 번 누르면 하나만 집어요 (남은 건 그대로 놓여 있어요)
       for (let i = 0; i < n; i++) o.carry.push(m);
       st.stock -= n; SFX.serve(); return 'done';
     }

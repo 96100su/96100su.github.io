@@ -45,7 +45,7 @@ window.LANG.ko = {
   d_counter_0: '참나무', d_counter_1: '빨간 옻칠', d_counter_2: '대나무',
   d_sign_0: '그릇 간판', d_sign_1: '도깨비 간판', d_sign_2: '달 간판',
   up_fast: '빨리 굽기', up_more: '한 번에 더 만들기', up_shoes: '빠른 신발', up_tray: '쟁반 키우기', up_cushion: '푹신한 방석',
-  upd_fast: '모든 음식이 더 빨리 익어요', upd_more: '한 판·어묵통에 하나씩 더', upd_shoes: '사장님이 더 빨리 걸어요', upd_tray: '하나 더 들 수 있어요', upd_cushion: '손님이 더 오래 기다려요',
+  upd_fast: '모든 음식이 더 빨리 익어요', upd_more: '한 번 구울 때 하나 더 나와요 (집기는 하나씩)', upd_shoes: '사장님이 더 빨리 걸어요', upd_tray: '하나 더 들 수 있어요', upd_cushion: '손님이 더 오래 기다려요',
   lv: 'Lv {n}', max: '최대',
   back: '돌아가기',
   fake_ad: '광고 자리 (시제품이라 바로 보상)',

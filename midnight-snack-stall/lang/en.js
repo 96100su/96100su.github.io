@@ -45,7 +45,7 @@ window.LANG.en = {
   d_counter_0: 'Oak', d_counter_1: 'Red lacquer', d_counter_2: 'Bamboo',
   d_sign_0: 'Bowl', d_sign_1: 'Goblin', d_sign_2: 'Moon',
   up_fast: 'Cook faster', up_more: 'Make one more', up_shoes: 'Faster shoes', up_tray: 'Bigger tray', up_cushion: 'Soft cushions',
-  upd_fast: 'All dishes cook quicker', upd_more: 'Each batch or pot makes +1', upd_shoes: 'You walk faster', upd_tray: 'Carry one more', upd_cushion: 'Customers wait longer',
+  upd_fast: 'All dishes cook quicker', upd_more: 'Each batch cooks +1 (you still pick one at a time)', upd_shoes: 'You walk faster', upd_tray: 'Carry one more', upd_cushion: 'Customers wait longer',
   lv: 'Lv {n}', max: 'MAX',
   back: 'Back',
   fake_ad: 'Ad spot (prototype: reward given right away)',
