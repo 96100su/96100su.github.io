@@ -6,8 +6,8 @@ window.BALANCE = {
     tteok:   { price: 6, cook: 1.5, batch: 1, flip: false },
     eomuk:   { price: 7, cook: 2.6, batch: 5, flip: false, self: true },
     sikhye:  { price: 4, cook: 0.7, batch: 1, flip: false, pour: true }, // 찬 음료: 항아리에서 바로 따라요
-    hotteok: { price: 10, cook: 1.2, batch: 2, flip: true, burn: true, dough: true },
-    sundae:  { price: 8, cook: 2.2, batch: 3, flip: false } // 찜솥에서 쪄서 썰어 담아요 (안 타요) // 철판에 굽는 호떡만 타요 (떡볶이는 큰 판에서 계속 데워져서 안 타요)
+    hotteok: { price: 10, cook: 1.2, batch: 2, flip: true, burn: true, dough: true }, // 철판에 굽는 호떡만 타요 (떡볶이는 큰 판에서 계속 데워져서 안 타요)
+    sundae:  { price: 8, cook: 2.2, batch: 3, flip: false } // 찜솥에서 쪄서 썰어 담아요 (안 타요)
   },
   // 재료: 손님이 말풍선으로 주문해요. menu=넣을 수 있는 메뉴, price=더 받는 값
   tops: {
