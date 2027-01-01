@@ -79,7 +79,7 @@
   }
 
   function resize() {
-    const cw = window.innerWidth, ch = window.innerHeight;
+    const cw = window.innerWidth, ch = window.innerHeight, oldW = W, oldPortrait = portrait;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     portrait = ch > cw * 1.05;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -95,6 +95,7 @@
     layout();
     bg = ART.buildBackground(W, H, L, S.deco);
     G.customers.forEach(c => { const p = spotOf(c); if (p && c.state !== 'in' && c.state !== 'out') { c.x = p.x; c.y = p.y; } });
+    if (oldPortrait !== portrait && G.cfg) G.owner.x = L.stations[0]; else G.owner.x = G.owner.x * W / oldW;
     G.owner.x = Math.max(60, Math.min(W - 60, G.owner.x));
   }
 
@@ -301,7 +302,7 @@
   function updateStage(dt) {
     if (G.mode === 'play') {
       if (G.introT > 0) G.introT -= dt;
-      G.timeLeft -= dt;
+      if (!(S.tut === 0 && G.stageIdx === 0)) G.timeLeft -= dt; // 처음 배우는 동안은 시간이 안 가요
       const allDone = G.spawned >= G.cfg.count && !G.customers.some(c => c.state !== 'out') && !G.seats.some(s => s.dirty);
       if (G.timeLeft <= 0 || allDone) {
         G.timeLeft = Math.max(0, G.timeLeft);
