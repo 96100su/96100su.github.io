@@ -99,12 +99,17 @@
   ART.drawCanopy = function (ctx, W, L, t, deco) {
     deco = deco || {};
     const y0 = L.canopyY, tp = TENTS[deco.tent >= 0 ? deco.tent : 0];
-    ctx.fillStyle = tp[0]; ctx.fillRect(0, 0, W, y0 + 6);
+    const top = Math.max(0, y0 - 120); // 세로로 긴 화면에선 천막 위로 밤하늘이 보여요
+    if (top > 0) { // 포장마차 기둥과 지붕 나무
+      ctx.fillStyle = '#3a2418'; ctx.fillRect(6, top, 16, L.counterY - top); ctx.fillRect(W - 22, top, 16, L.counterY - top);
+      ctx.fillStyle = '#2b1b12'; ctx.fillRect(0, top - 10, W, 12);
+    }
+    ctx.fillStyle = tp[0]; ctx.fillRect(0, top, W, y0 + 6 - top);
     const n = Math.ceil(W / 80);
     for (let i = 0; i < n; i++) {
       const x = i * 80;
       ctx.fillStyle = i % 2 ? tp[1] : tp[2];
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 80, 0); ctx.lineTo(x + 80, y0);
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x + 80, top); ctx.lineTo(x + 80, y0);
       ctx.quadraticCurveTo(x + 40, y0 + 26, x, y0); ctx.closePath(); ctx.fill();
     }
     // 등불 줄

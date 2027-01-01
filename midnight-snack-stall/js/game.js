@@ -69,7 +69,7 @@
       // 위는 시간·목표 두 줄, 굽는 자리는 엄지가 닿는 아래쪽
       const d = H - 1010;
       const sW = nS >= 4 ? 166 : 206, step = (W - 30) / nS;
-      L = { top: 146, hudY: 42, canopyY: 170, groundY: 430 + d, counterY: 660 + d, sY: 800 + d, sW, sH: nS >= 4 ? 126 : 140, ownerY: 805 + d,
+      L = { top: 146, hudY: 42, canopyY: Math.max(170, 130 + d), groundY: 430 + d, counterY: 660 + d, sY: 800 + d, sW, sH: nS >= 4 ? 126 : 140, ownerY: 805 + d,
         goalBar: { x: 110, y: 106, w: 560 } };
       L.stations = menus.map((m, i) => 15 + step * (i + 0.5)); L.step = step;
       const front = [{ x: 140, y: 676 + d, s: 1.1 }, { x: 360, y: 676 + d, s: 1.1 }, { x: 580, y: 676 + d, s: 1.1 }];
@@ -249,7 +249,7 @@
     if (G.t - G.lastAct <= B.comboWindow) G.combo++; else G.combo = 1;
     G.lastAct = G.t;
     if (G.combo >= 2) {
-      const bonus = (G.combo - 1) * B.comboBonus;
+      const bonus = Math.min(G.combo - 1, B.comboMax) * B.comboBonus; // 콤보가 길어져도 한 번에 너무 많이 안 붙게
       G.earned += bonus; floatText(x, y - 40, tr('combo', { n: G.combo }) + '  +' + bonus, '#7fe0ff');
     }
   }
