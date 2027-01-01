@@ -292,8 +292,11 @@
     if (Math.abs(dx) > step) { o.x += Math.sign(dx) * step; o.dir = Math.sign(dx); o.walking = true; return; }
     o.x = tx; o.walking = false;
     if (a.k === 'st') {
-      const r = stationAct(a.m, o.queue.length === 0);
-      if (r === 'wait' && o.queue.length === 0) return;
+      // 다음에 누른 게 이 음식을 기다리는 손님이면, 다 익을 때까지 기다렸다 들고 가요
+      const nx = o.queue[0], seatC = nx && nx.k === 'seat' && G.seats[nx.i].c;
+      const canWait = !nx || (seatC && needs(seatC, a.m));
+      const r = stationAct(a.m, canWait);
+      if (r === 'wait' && canWait) return;
       o.cur = null; o.busyT = B.owner.actPause;
     } else {
       const wasDirty = G.seats[a.i].dirty > 0;
@@ -629,7 +632,7 @@
   }
   function drawCustomerUI(t) {
     for (const c of G.customers) {
-      if (c.state !== 'wait' && c.state !== 'line' && c.state !== 'in') continue;
+      if (c.state !== 'wait' && c.state !== 'line') continue; // 걸어오는 중엔 말풍선을 안 띄워요
       const p = spotOf(c); if (!p) continue;
       const s = p.s, topY = c.y - 168 * s;
       const n = c.items.length, bw = 30 + n * 52, bh = 60, by = topY - 14;
