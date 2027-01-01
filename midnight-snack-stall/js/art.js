@@ -251,6 +251,17 @@
       ctx.fillStyle = '#e39a45'; ctx.beginPath(); ctx.ellipse(-2, -4, 15, 10, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#7a3c12'; ctx.beginPath(); ctx.ellipse(3, 0, 6, 3, 0.3, 0, TAU); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(-8, -8, 5, 2.5, -0.4, 0, TAU); ctx.fill();
+    } else if (kind === 'sundae') {
+      // 종이 접시에 썬 순대 + 소금
+      ctx.fillStyle = '#f3e1c4'; ctx.beginPath(); ctx.ellipse(0, 6, 23, 11, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#e2cca6'; ctx.beginPath(); ctx.ellipse(0, 8, 19, 7, 0, 0, TAU); ctx.fill();
+      for (const [sx, sy] of [[-12, 0], [-3, -4], [7, -1], [-6, 5], [4, 5], [13, 4]]) {
+        ctx.fillStyle = '#3b2230'; ctx.beginPath(); ctx.ellipse(sx, sy, 6.5, 5, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#5c3346'; ctx.beginPath(); ctx.ellipse(sx, sy, 4.8, 3.6, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#e8d6c4'; for (const [dx, dy] of [[-2, -1], [1.5, 0.5], [0, 1.6]]) { ctx.beginPath(); ctx.arc(sx + dx, sy + dy, 0.9, 0, TAU); ctx.fill(); }
+        ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.ellipse(sx - 2, sy - 2.5, 2.5, 1, -0.3, 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(18, -6, 4, 0, TAU); ctx.fill(); ctx.fillStyle = '#c9b89a'; ctx.beginPath(); ctx.arc(18, -6, 2.2, 0, TAU); ctx.fill();
     }
     ctx.restore();
   };
@@ -306,6 +317,22 @@
         ART.food(ctx, 'eomuk', 0, -h * 0.12, 0.85 * s); ctx.restore();
       }
       if (st.cooking) bubbles(ctx, cx, cy + h * 0.06, w * 0.34, h * 0.14, t, '#ffe2a8');
+    } else if (kind === 'sundae') {
+      // 김 나는 찜솥 위 도마에 순대
+      ctx.fillStyle = '#7d858e'; rr(ctx, cx - w * 0.4, cy - h * 0.06, w * 0.8, h * 0.4, 12); ctx.fill();
+      ctx.fillStyle = '#a9b2bb'; rr(ctx, cx - w * 0.43, cy - h * 0.12, w * 0.86, h * 0.1, 6); ctx.fill();
+      ctx.fillStyle = '#5c646c'; for (const sx of [-1, 1]) { rr(ctx, cx + sx * w * 0.44 - 8, cy + h * 0.02, 16, 10, 4); ctx.fill(); }
+      ctx.fillStyle = '#c69058'; rr(ctx, cx - w * 0.36, cy - h * 0.3, w * 0.72, h * 0.2, 8); ctx.fill();
+      ctx.fillStyle = '#d9a66c'; rr(ctx, cx - w * 0.34, cy - h * 0.3, w * 0.68, h * 0.06, 4); ctx.fill();
+      // 긴 순대 한 줄 (구울 때) 또는 썬 순대 (다 됐을 때)
+      if (!st.stock) {
+        ctx.strokeStyle = '#3b2230'; ctx.lineWidth = 13 * s; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - w * 0.28, cy - h * 0.2); ctx.quadraticCurveTo(cx, cy - h * 0.3, cx + w * 0.28, cy - h * 0.2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(cx - w * 0.24, cy - h * 0.23); ctx.quadraticCurveTo(cx, cy - h * 0.32, cx + w * 0.24, cy - h * 0.23); ctx.stroke(); ctx.lineCap = 'butt';
+      } else {
+        const n = Math.min(8, st.stock * 2 + 2);
+        for (let i = 0; i < n; i++) { const x = cx - w * 0.26 + i * (w * 0.52 / Math.max(1, n - 1)), y = cy - h * 0.2 + (i % 2) * 4 * s; ctx.fillStyle = '#3b2230'; ctx.beginPath(); ctx.ellipse(x, y, 8 * s, 6.5 * s, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#5c3346'; ctx.beginPath(); ctx.ellipse(x, y, 6 * s, 4.6 * s, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#e8d6c4'; ctx.beginPath(); ctx.arc(x - 1.5 * s, y, 1.1 * s, 0, TAU); ctx.arc(x + 1.5 * s, y + 1 * s, 1.1 * s, 0, TAU); ctx.fill(); }
+      }
+      if (st.cooking) steam(ctx, cx, cy - h * 0.28, w * 0.6, t);
     } else if (kind === 'sikhye') {
       // 옹기 항아리와 국자
       ctx.fillStyle = '#5a3520'; ctx.beginPath(); ctx.ellipse(cx, cy + h * 0.02, w * 0.3, h * 0.36, 0, 0, TAU); ctx.fill();
@@ -366,6 +393,7 @@
     ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(0, 2, 34, 8, 0, 0, TAU); ctx.fill();
     if (type === 'dokkaebi') dokkaebi(ctx, mood, t);
     else if (type === 'egg') egg(ctx, mood, t);
+    else if (type === 'rabbit') rabbit(ctx, mood, t);
     else fox(ctx, mood, t);
     ctx.restore();
   };
@@ -440,6 +468,28 @@
     ctx.strokeStyle = '#2a2540'; ctx.lineWidth = 2.5; ctx.beginPath();
     if (mood === 'angry') ctx.arc(0, -70, 6, Math.PI * 1.2, Math.PI * 1.8); else ctx.arc(0, -80, 5, Math.PI * 0.15, Math.PI * 0.85);
     ctx.stroke();
+  }
+  function rabbit(ctx, mood, t) {
+    // 달토끼: 달 무늬 한복, 긴 귀, 큰 주문
+    const ear = Math.sin(t * 3) * 0.06;
+    for (const sg of [-1, 1]) { ctx.save(); ctx.translate(sg * 14, -122); ctx.rotate(sg * (0.18 + ear));
+      ctx.fillStyle = '#f7f3ff'; ctx.beginPath(); ctx.ellipse(0, -34, 11, 36, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f6b8c8'; ctx.beginPath(); ctx.ellipse(0, -32, 5.5, 27, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+    ctx.fillStyle = '#e8e2f5'; rr(ctx, -16, -20, 13, 22, 6); ctx.fill(); rr(ctx, 3, -20, 13, 22, 6); ctx.fill();
+    ctx.fillStyle = '#3a4a8a'; rr(ctx, -27, -66, 54, 52, 18); ctx.fill();
+    ctx.fillStyle = '#f3c14a'; ctx.beginPath(); ctx.arc(8, -44, 9, 0, TAU); ctx.fill(); ctx.fillStyle = '#3a4a8a'; ctx.beginPath(); ctx.arc(12, -47, 8, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff3df'; ctx.beginPath(); ctx.moveTo(-10, -66); ctx.lineTo(0, -48); ctx.lineTo(10, -66); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d8342f'; rr(ctx, -6, -56, 12, 6, 3); ctx.fill();
+    ctx.fillStyle = '#f7f3ff'; ctx.beginPath(); ctx.ellipse(0, -96, 33, 30, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(200,190,230,0.5)'; ctx.beginPath(); ctx.ellipse(0, -76, 26, 10, 0, 0, Math.PI); ctx.fill();
+    if (mood === 'angry') { ctx.fillStyle = 'rgba(230,60,40,0.25)'; ctx.beginPath(); ctx.ellipse(0, -96, 33, 30, 0, 0, TAU); ctx.fill(); }
+    eyes(ctx, -12, 12, -100, mood, 5, '#3a2a4a');
+    ctx.fillStyle = '#f6a0b8'; ctx.beginPath(); ctx.ellipse(-20, -88, 6, 3.5, 0, 0, TAU); ctx.ellipse(20, -88, 6, 3.5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e07090'; ctx.beginPath(); ctx.moveTo(-4, -90); ctx.lineTo(4, -90); ctx.lineTo(0, -85); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#3a2a4a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -85); ctx.lineTo(0, -81);
+    if (mood === 'angry') { ctx.moveTo(-6, -76); ctx.quadraticCurveTo(0, -81, 6, -76); } else { ctx.moveTo(-6, -81); ctx.quadraticCurveTo(-3, -77, 0, -81); ctx.quadraticCurveTo(3, -77, 6, -81); }
+    ctx.stroke();
+    ctx.fillStyle = '#fff'; rr(ctx, -3, -82, 6, 5, 1.5); ctx.fill();
   }
   function fox(ctx, mood, t) {
     // 꼬리 아홉 개

@@ -115,8 +115,25 @@
     toast: null, usedTouch: false, doubled: false, flipHinted: false
   };
 
+  // ---------- 매일 밤 장사 (날짜마다 이벤트) ----------
+  const EVENTS = ['rain', 'festival', 'rabbits', 'hurry', 'cheese'];
+  function dayKey() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function todayEvent() { const d = new Date(), n = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 864e5); return EVENTS[((n % 5) + 5) % 5]; }
+  const dailyOpen = () => (S.best[B.stages.length - 1] || 0) > 0;
+  const dailyBest = () => (S.daily && S.daily.key === dayKey()) ? S.daily.best : 0;
+  function buildDaily() {
+    const D = B.daily, ev = todayEvent(), e = D.events[ev], c = JSON.parse(JSON.stringify(D.base));
+    c.ev = ev; c.intro = 'ev_' + ev + '_d'; c.tipMult = e.tipMult || 1; c.topMult = e.topMult || null;
+    if (e.countMult) c.count = Math.round(c.count * e.countMult);
+    if (e.gapMult) c.gap = c.gap.map(g => g * e.gapMult);
+    if (e.mix) c.mix = e.mix; if (e.topChance) c.topChance = e.topChance;
+    if (e.goalMult) c.goals = c.goals.map(g => Math.round(g * e.goalMult));
+    if (e.countMult && e.countMult < 1) c.goals = c.goals.map(g => Math.round(g * 0.85));
+    return c;
+  }
+  const stageName = () => G.daily ? tr('daily_title', { e: tr('ev_' + G.cfg.ev) }) : tr('stage', { n: G.stageIdx + 1 });
   function startStage(i) {
-    G.stageIdx = i; G.cfg = B.stages[i];
+    G.daily = i >= B.stages.length; G.stageIdx = G.daily ? B.stages.length : i; G.cfg = G.daily ? buildDaily() : B.stages[i]; G.dailyNew = false;
     G.timeLeft = G.cfg.time; G.spawned = 0; G.spawnT = 0.8; G.customers = []; G.fx = []; G.flyers = []; G.coinsFly = [];
     G.earned = 0; G.served = 0; G.lost = 0; G.combo = 0; G.lastAct = -9; G.introT = 0; G.endT = 0; G.endMsg = ''; G.mode = 'prep'; G.doubled = false; G.dough = 0;
     G.prep = newPrep(); G.drag = null;
@@ -132,21 +149,25 @@
   // 떡볶이: 떡 끌어다 넣기 → 양념 통 누르고 있다 적당히 떼기 → 동그랗게 휘젓기
   // 어묵: 어묵 판을 위에서 아래로 쓸어내려 꼬치에 꿰기
   // 호떡: 반죽 꾹 누르기 → 설탕 속 숟가락 끌어 넣기 → 위로 쓸어 오므리기
-  const JOB_MENU = { pan: 'tteok', skewer: 'eomuk', dough: 'hotteok' };
-  const prepJobs = () => ['pan', 'skewer', 'dough'].filter(j => G.cfg.menus.includes(JOB_MENU[j]));
+  const JOB_MENU = { pan: 'tteok', skewer: 'eomuk', dough: 'hotteok', cut: 'sundae' };
+  const prepJobs = () => ['pan', 'skewer', 'dough', 'cut'].filter(j => G.cfg.menus.includes(JOB_MENU[j]));
+  const jobCount = (P, j) => j === 'pan' ? P.pans : j === 'skewer' ? P.skewers : j === 'dough' ? P.dough : P.plates;
+  const jobMax = j => j === 'pan' ? B.prep.maxPans : j === 'skewer' ? B.prep.skewerMax : j === 'dough' ? B.prep.doughMax : B.prep.plateMax;
+  const CUT_N = 4; // 순대 한 줄을 4번 썰면 한 접시
   function newPrep() {
     const jobs = prepJobs();
-    return { t: B.prep.time, job: jobs[0], servings: 0, pans: 0, skewers: 0, dough: 0, acts: 0, shake: {}, msg: null,
+    return { t: B.prep.time, job: jobs[0], servings: 0, pans: 0, skewers: 0, dough: 0, plates: 0, acts: 0, ct: { cuts: [], t0: 0 }, shake: {}, msg: null,
       pan: { step: 0, rice: 0, scoops: 0, stir: 0, t0: 0 }, // 떡볶이: 0 봉지 뜯기 → 1 떡 쏟기 → 2 국자로 양념 → 3 젓기
       sk: { anim: 0 }, dg: { step: 0, press: 0, pressing: false } };
   }
-  function prepFull(job) { const P = G.prep; return job === 'pan' ? P.pans >= B.prep.maxPans : job === 'skewer' ? P.skewers >= B.prep.skewerMax : P.dough >= B.prep.doughMax; }
+  function prepFull(job) { return jobCount(G.prep, job) >= jobMax(job); }
   function prepMsg(text, col) { G.prep.msg = { text, col: col || '#ffe27a', t: 1.1 }; }
   function prepUnit(job, perfect) { // 한 개 완성
     const P = G.prep; if (!P || prepFull(job)) return;
     if (job === 'pan') { P.pans++; P.servings += B.prep.panServings + (perfect ? B.prep.perfectBonus : 0); P.pan = { step: 0, rice: 0, scoops: 0, stir: 0, t0: 0 }; }
     else if (job === 'skewer') { P.skewers++; P.sk.anim = 0.35; }
-    else { P.dough++; P.dg = { step: 0, press: 0, pressing: false }; }
+    else if (job === 'dough') { P.dough++; P.dg = { step: 0, press: 0, pressing: false }; }
+    else { P.plates++; P.ct = { cuts: [], t0: 0 }; }
     P.acts++; SFX.ding(); buzz(20);
     prepMsg(perfect ? tr('perfect') : tr('good'), perfect ? '#7fe0ff' : '#ffe27a');
     // 다 찼으면 다음 일로
@@ -156,6 +177,7 @@
     const P = G.prep; if (!P || G.mode !== 'prep') return;
     if (G.st.tteok) { G.st.tteok.stock = P.servings; G.st.tteok.touched = true; }
     if (G.st.eomuk) G.st.eomuk.stock = P.skewers;
+    if (G.st.sundae) { G.st.sundae.stock = P.plates; G.st.sundae.touched = true; }
     G.dough = P.dough;
     if (!S.prepTut) { S.prepTut = 1; save(); }
     G.mode = 'play'; G.introT = 3.2; G.prep = null; G.drag = null; SFX.bell();
@@ -190,6 +212,9 @@
       else if (pn.step === 2 && inCirc(p, WS.pot, WS.pot.r * 1.25)) { G.drag = { kind: 'ladle', x: p.x, y: p.y }; SFX.pour(); }
       else if (pn.step === 3 && inPan(p, 40)) G.drag = { kind: 'stir', a: Math.atan2(p.y - WS.pan.cy, p.x - WS.pan.cx) };
       else P.shake.pan = 0.25;
+    } else if (P.job === 'cut') {
+      if (inRect(p, { x: WS.board.x, y: WS.board.y - 60, w: WS.board.w, h: WS.board.h + 60 })) G.drag = { kind: 'knife', x: p.x, y: p.y, y0: p.y, x0: p.x, done: false };
+      else P.shake.cut = 0.25;
     } else if (P.job === 'skewer') {
       if (inRect(p, WS.sheet) || inRect(p, WS.stick)) G.drag = { kind: 'skewer', y0: p.y, x0: p.x, t0: G.t, maxY: p.y };
       else P.shake.skewer = 0.25;
@@ -210,6 +235,15 @@
       D.a = a; if (inPan(p, 60)) P.pan.stir += Math.abs(da);
       if (P.pan.stir >= Math.PI * 4) { G.drag = null; prepUnit('pan', G.t - P.pan.t0 <= B.prep.panPerfectTime); } // 빨리 끝내면 완벽
     } else if (D.kind === 'skewer') D.maxY = Math.max(D.maxY, p.y);
+    else if (D.kind === 'knife' && !D.done) { // 칼로 위에서 아래로 순대를 지나가면 한 번 썰려요
+      const sd = WS.sd;
+      if (D.y0 < sd.y && p.y - D.y0 > sd.r * 1.2 && p.y > sd.y + sd.r * 0.6 && p.x > sd.x0 - 20 && p.x < sd.x1 + 20) {
+        D.done = true; const ct = P.ct; if (!ct.t0) ct.t0 = G.t;
+        const marks = WS.marks.map((mx, k) => ({ mx, k })).filter(o => !ct.cuts.includes(o.k));
+        if (marks.length) { marks.sort((a, b) => Math.abs(a.mx - p.x) - Math.abs(b.mx - p.x)); ct.cuts.push(marks[0].k); SFX.flip(); buzz(18); }
+        if (ct.cuts.length >= CUT_N) prepUnit('cut', G.t - ct.t0 <= B.prep.cutPerfectTime);
+      }
+    }
     else if (D.kind === 'tear' && P.pan.step === 0 && Math.abs(p.x - D.x0) >= WS.bag.w * 0.55) { P.pan.step = 1; G.drag = null; SFX.flip(); buzz(25); prepMsg(tr('torn')); }
   }
   function prepUp(p) {
@@ -220,7 +254,8 @@
     if (D.kind === 'ladle') {
       if (inPan(p, 30)) { P.pan.scoops++; SFX.serve(); buzz(15); if (P.pan.scoops >= 3) { P.pan.step = 3; prepMsg(tr('good')); } }
       else P.shake.pan = 0.25;
-    } else if (D.kind === 'tear') prepMsg(tr('swipe_side'), '#ff9a8a'); else if (D.kind === 'skewer') {
+    } else if (D.kind === 'tear') prepMsg(tr('swipe_side'), '#ff9a8a');
+    else if (D.kind === 'knife' && !D.done) prepMsg(tr('swipe_cut'), '#ff9a8a'); else if (D.kind === 'skewer') {
       if (D.maxY - D.y0 >= WS.sheet.h * 0.6) prepUnit('skewer', G.t - D.t0 < 0.4); else prepMsg(tr('swipe_down'), '#ff9a8a');
     } else if (D.kind === 'spoon') {
       if (inCirc(p, WS.doughC, WS.doughC.r * 1.2)) { P.dg.step = 2; SFX.serve(); } else P.shake.dough = 0.25;
@@ -285,9 +320,9 @@
       } else if (c.state === 'eat') {
         c.eatT -= dt;
         if (c.eatT <= 0) {
-          let amount = 0; c.items.forEach(it => { const v = B.menus[it.m].price + (it.tp ? B.tops[it.tp].price : 0); amount += it.bad ? v * B.badPay : v; });
+          let amount = 0; c.items.forEach(it => { const v = B.menus[it.m].price + (it.tp ? B.tops[it.tp].price * ((G.cfg.topMult && G.cfg.topMult[it.tp]) || 1) : 0); amount += it.bad ? v * B.badPay : v; });
           amount = Math.round(amount);
-          amount = amount * c.pay + c.hearts * B.tipPerHeart + decoBonus();
+          amount = amount * c.pay + c.hearts * B.tipPerHeart * (G.cfg.tipMult || 1) + decoBonus();
           G.seats[c.seat].dirty = amount; G.seats[c.seat].c = null;
           c.state = 'out'; G.served++;
         }
@@ -529,6 +564,11 @@
   function finishStage() {
     const stars = starsFor(G.earned), i = G.stageIdx;
     G.resultStars = stars;
+    if (G.daily) { // 매일 밤 장사: 별·해금 대신 오늘 최고 기록, 동전은 1.5배
+      S.coins += Math.round(G.earned * B.daily.rewardMult);
+      if (G.earned > dailyBest()) { S.daily = { key: dayKey(), best: G.earned }; G.dailyNew = true; }
+      save(); showResult(); return;
+    }
     S.coins += G.earned;
     if (stars > (S.best[i] || 0)) S.best[i] = stars;
     if (stars > 0) S.unlocked = Math.max(S.unlocked, Math.min(B.stages.length - 1, i + 1));
@@ -593,12 +633,13 @@
     const i = G.stageIdx, stars = G.resultStars, g = G.cfg.goals;
     const starsHtml = [0, 1, 2].map(k => `<img class="bigstar${k < stars ? ' on' : ''}" style="animation-delay:${k * 0.25}s" src="${k < stars ? icons.star : icons.starOff}" alt="">`).join('');
     const hasNext = i + 1 < B.stages.length && S.unlocked > i;
-    ui.innerHTML = `<div class="card result"><h2>${esc(stars ? tr('res_clear', { n: i + 1 }) : tr('res_fail'))}</h2>
+    ui.innerHTML = `<div class="card result"><h2>${esc(G.daily ? (G.dailyNew ? tr('daily_new') : stageName()) : stars ? tr('res_clear', { n: i + 1 }) : tr('res_fail'))}</h2>
       <div class="stars">${starsHtml}</div>
-      ${stars ? '' : `<p>${esc(tr('res_need', { c: g[0] }))}</p>`}
+      ${G.daily ? `<p>${esc(tr('daily_best', { n: fmt(dailyBest()) }))} · ${esc(tr('daily_reward'))}<br>${esc(tr('tomorrow'))}</p>` : stars ? '' : `<p>${esc(tr('res_need', { c: g[0] }))}</p>`}
       <div class="stats"><div><small>${esc(tr('res_coins'))}</small><b>${coinImg()}${fmt(G.doubled ? G.earned * 2 : G.earned)}</b></div><div><small>${esc(tr('res_served'))}</small><b>${G.served}</b></div><div><small>${esc(tr('res_left'))}</small><b>${G.lost}</b></div></div>
       ${G.earned > 0 && !G.doubled ? `<button class="big ad" data-act="double">${esc(tr('res_double'))} <em>${esc(tr('ad_tag'))}</em></button>` : ''}
       ${hasNext ? `<button class="big go" data-act="next">${esc(tr('res_next'))}</button>` : ''}
+      ${!G.daily && i === B.stages.length - 1 && dailyOpen() ? `<button class="big go" data-act="daily">🌙 ${esc(tr('daily_btn'))}</button>` : ''}
       ${canUp() && !S.upHint ? `<div class="hint">${esc(tr('up_hint'))}</div>` : ''}
       <div class="row2"><button class="big mid" data-act="retry">${esc(tr('res_retry'))}</button><button class="big shopb${canBuy() ? ' dot' : ''}" data-act="upmenu">${esc(tr('res_up'))}</button></div></div>`;
   }
@@ -607,6 +648,12 @@
   const canDeco = () => SLOTS.some(k => S.deco[k] < 0 && starsFree() >= B.deco[k].cost);
   const canBuy = () => canUp() || canDeco();
   let menuTab = 'stages';
+  function dailyBtn() {
+    const ev = todayEvent();
+    if (!dailyOpen()) return `<button class="big daily lock" disabled>🌙 ${esc(tr('daily_btn'))}<small>${esc(tr('daily_lock'))}</small></button>`;
+    const b = dailyBest();
+    return `<button class="big daily" data-act="daily">🌙 ${esc(tr('daily_btn'))} · ${esc(tr('ev_' + ev))}<small>${esc(tr('ev_' + ev + '_d'))} · ${esc(tr('daily_reward'))}${b ? ' · ' + esc(tr('daily_best', { n: fmt(b) })) : ''}</small></button>`;
+  }
   function showMenu(tab) {
     if (tab) menuTab = tab;
     openOverlay('menu'); SDK.gameplayStop();
@@ -616,7 +663,7 @@
       body = '<div class="grid">' + B.stages.map((st, i) => {
         const open = i <= S.unlocked, b = S.best[i] || 0;
         return `<button class="stg${open ? '' : ' lock'}" data-stage="${i}" ${open ? '' : 'disabled'}><b>${i + 1}</b><span>${[0, 1, 2].map(k => starImg(k < b)).join('')}</span></button>`;
-      }).join('') + '</div>';
+      }).join('') + '</div>' + dailyBtn();
     } else if (menuTab === 'deco') {
       body = '<div class="list">' + SLOTS.map(k => {
         const d = B.deco[k], own = S.deco[k] >= 0;
@@ -663,6 +710,7 @@
     const a = d.act;
     if (a === 'next') { const n = G.stageIdx + 1; if (n >= 3) SDK.ad('midgame', () => startStage(n)); else startStage(n); }
     else if (a === 'retry') { startStage(G.stageIdx); }
+    else if (a === 'daily') { SFX.tap(); startStage(B.stages.length); }
     else if (a === 'menu') { showMenu('stages'); }
     else if (a === 'upmenu') { SFX.tap(); if (!S.upHint) { S.upHint = 1; save(); } showMenu(canUp() || !canDeco() ? 'up' : 'deco'); }
     else if (a === 'playnext') { startStage(Math.min(S.unlocked, B.stages.length - 1)); }
@@ -889,7 +937,7 @@
   function drawHUD(t) {
     ctx.fillStyle = 'rgba(12,8,24,0.72)'; ctx.fillRect(0, 0, W, L.top);
     // 스테이지 이름
-    outlined(tr('stage', { n: G.stageIdx + 1 }), 24, L.hudY + 1, 26 * F, '#ffe27a', 'left');
+    outlined(G.daily ? '🌙 ' + tr('ev_' + G.cfg.ev) : stageName(), 24, L.hudY + 1, (G.daily ? 20 : 26) * F, '#ffe27a', 'left');
     // 시간
     const tx = portrait ? 250 : W / 2 - 160, tw = portrait ? 230 : 320, ty = L.hudY;
     const frac = Math.max(0, G.timeLeft / G.cfg.time), low = G.timeLeft < 10 && G.mode === 'play';
@@ -926,7 +974,7 @@
       const bw2 = Math.min(W - 40, 760), by2 = portrait ? L.top + 90 : 150;
       ctx.fillStyle = 'rgba(20,10,30,0.88)'; ART.rr(ctx, W / 2 - bw2 / 2, by2, bw2, 96 * F, 20); ctx.fill();
       ctx.strokeStyle = '#ffd37a'; ctx.lineWidth = 3; ART.rr(ctx, W / 2 - bw2 / 2, by2, bw2, 96 * F, 20); ctx.stroke();
-      txt(tr('stage', { n: G.stageIdx + 1 }), W / 2, by2 + 28 * F, 26 * F, '#ffd37a');
+      txt(stageName(), W / 2, by2 + 28 * F, 26 * F, '#ffd37a');
       txt(tr(G.cfg.intro), W / 2, by2 + 66 * F, 21 * F, '#fff6e6', 'center', bw2 - 40);
       ctx.globalAlpha = 1;
     }
@@ -959,9 +1007,9 @@
     jobs.forEach((j, i) => {
       const x = tx0 + i * (tw + 10), sel = P.job === j, full = prepFull(j);
       ctx.fillStyle = sel ? '#ffd37a' : '#3b2740'; ART.rr(ctx, x, tabY, tw, tabH, 14); ctx.fill();
-      const icon = { pan: 'tteok', skewer: 'eomuk', dough: 'hotteok' }[j];
+      const icon = JOB_MENU[j];
       ART.food(ctx, icon, x + 30, tabY + tabH / 2, portrait ? 0.95 : 0.8);
-      const cnt = j === 'pan' ? tr('prep_pan_n', { n: P.servings }) : j === 'skewer' ? tr('prep_skewer_n', { n: P.skewers }) : tr('prep_dough_n', { n: P.dough });
+      const cnt = j === 'pan' ? tr('prep_pan_n', { n: P.servings }) : j === 'skewer' ? tr('prep_skewer_n', { n: P.skewers }) : j === 'dough' ? tr('prep_dough_n', { n: P.dough }) : tr('prep_cut_n', { n: P.plates });
       txt(cnt, x + 56 + (tw - 66) / 2, tabY + tabH / 2 + 1, 17 * F * 0.9, sel ? '#3a1a08' : '#fff6e6', 'center', tw - 66);
       hit(x, tabY, tw, tabH, () => { P.job = j; G.drag = null; SFX.tap(); });
     });
@@ -1043,6 +1091,37 @@
         else if (pn.step === 2) hand = { x: pot.x + (pan.cx - pot.x) * k, y: pot.y + (pan.cy - pot.y) * k };
         else hand = { x: pan.cx + Math.cos(t * 4) * pan.w * 0.25, y: pan.cy + Math.sin(t * 4) * pan.h * 0.25 };
       }
+    } else if (P.job === 'cut') {
+      // 도마 위 긴 순대를 칼로 썰어요
+      const ct = P.ct, board = WS.board = { x: wx + ww * 0.08, y: cy0 + ch * 0.3, w: ww * 0.84, h: ch * 0.4 };
+      const sd = WS.sd = { x0: board.x + board.w * 0.1, x1: board.x + board.w * 0.9, y: board.y + board.h * 0.5, r: Math.min(34, board.h * 0.18) * Math.max(1, S2 / 420) };
+      WS.marks = [1, 2, 3, 4].map(k => sd.x0 + (sd.x1 - sd.x0) * k / 5);
+      ctx.fillStyle = '#c69058'; ART.rr(ctx, board.x, board.y, board.w, board.h, 16); ctx.fill();
+      ctx.fillStyle = '#b07a44'; ART.rr(ctx, board.x, board.y + board.h - 14, board.w, 14, 8); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,70,30,0.35)'; ctx.lineWidth = 2; for (let k = 1; k < 5; k++) { ctx.beginPath(); ctx.moveTo(board.x + 14, board.y + board.h * k / 5); ctx.lineTo(board.x + board.w - 14, board.y + board.h * k / 5 + 3); ctx.stroke(); }
+      // 순대 조각: 썬 자리마다 살짝 벌어져요
+      const edges = [sd.x0].concat(WS.marks, [sd.x1]);
+      for (let k = 0; k < 5; k++) {
+        const gapL = k > 0 && ct.cuts.includes(k - 1) ? 6 : 0, gapR = k < 4 && ct.cuts.includes(k) ? 6 : 0;
+        const a = edges[k] + gapL, b = edges[k + 1] - gapR;
+        ctx.fillStyle = '#3b2230'; ART.rr(ctx, a, sd.y - sd.r, b - a, sd.r * 2, k === 0 || k === 4 ? sd.r : 6); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.16)'; ART.rr(ctx, a + 4, sd.y - sd.r * 0.75, b - a - 8, sd.r * 0.35, 4); ctx.fill();
+        if (gapR) { ctx.fillStyle = '#5c3346'; ctx.beginPath(); ctx.ellipse(b, sd.y, 4, sd.r * 0.9, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#e8d6c4'; ctx.beginPath(); ctx.arc(b, sd.y - sd.r * 0.3, 1.6, 0, 7); ctx.arc(b, sd.y + sd.r * 0.25, 1.6, 0, 7); ctx.fill(); }
+      }
+      // 썰 자리 점선
+      ctx.strokeStyle = 'rgba(255,240,200,0.75)'; ctx.setLineDash([6, 6]); ctx.lineWidth = 3;
+      WS.marks.forEach((mx, k) => { if (ct.cuts.includes(k)) return; ctx.beginPath(); ctx.moveTo(mx, sd.y - sd.r - 26); ctx.lineTo(mx, sd.y + sd.r + 26); ctx.stroke(); });
+      ctx.setLineDash([]);
+      // 칼
+      const Dk = G.drag && G.drag.kind === 'knife' ? G.drag : null;
+      const kx = Dk ? Dk.x : board.x + board.w - 40, ky = Dk ? Dk.y : board.y - 20;
+      ctx.save(); ctx.translate(kx, ky); ctx.rotate(Dk ? 0 : -0.6);
+      ctx.fillStyle = '#dfe4ea'; ctx.beginPath(); ctx.moveTo(-6, -70); ctx.lineTo(10, -70); ctx.lineTo(10, 6); ctx.quadraticCurveTo(2, 14, -6, 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(-3, -66, 3, 60);
+      ctx.fillStyle = '#5a3a22'; ART.rr(ctx, -8, -112, 20, 44, 6); ctx.fill();
+      ctx.restore();
+      step = tr('pstep_cut', { n: CUT_N - ct.cuts.length });
+      if (!Dk) { const nx = WS.marks.find((mx, k) => !ct.cuts.includes(k)); if (nx != null) { const k = (t * 1.1) % 1; hand = { x: nx, y: sd.y - sd.r - 30 + (sd.r * 2 + 70) * k }; } }
     } else if (P.job === 'skewer') {
       const sheet = WS.sheet = { x: wx + ww * 0.3, y: cy0 + ch * 0.38, w: ww * 0.4, h: ch * 0.36 };
       WS.stick = { x: sheet.x + sheet.w / 2 - 40, y: cy0 + ch * 0.04, w: 80, h: sheet.y - cy0 - ch * 0.04 };
@@ -1073,9 +1152,9 @@
       else if (dg.step === 2 && !G.drag) { const k = (t * 0.9) % 1; hand = { x: dc.x, y: dc.y + dc.r * 0.6 - dc.r * 1.2 * k }; }
     }
     // 만든 것 줄 (아래)
-    const cnt = P.job === 'pan' ? P.pans : P.job === 'skewer' ? P.skewers : P.dough, max = P.job === 'pan' ? B.prep.maxPans : P.job === 'skewer' ? B.prep.skewerMax : B.prep.doughMax;
+    const cnt = jobCount(P, P.job), max = jobMax(P.job);
     const rst = Math.min(42, (ww - 40) / max);
-    for (let k = 0; k < max; k++) { ctx.globalAlpha = k < cnt ? 1 : 0.2; ART.food(ctx, { pan: 'tteok', skewer: 'eomuk', dough: 'hotteok' }[P.job], wx + 20 + rst * (k + 0.5), wy + wh - 24, 0.72); }
+    for (let k = 0; k < max; k++) { ctx.globalAlpha = k < cnt ? 1 : 0.2; ART.food(ctx, JOB_MENU[P.job], wx + 20 + rst * (k + 0.5), wy + wh - 24, 0.72); }
     ctx.globalAlpha = 1;
     txt(full ? tr('prep_full') : step, wx + ww / 2, wy + 36, 24 * F * 0.9, full ? '#7fe0a0' : '#fff6e6', 'center', ww - 30);
     if (P.msg) { const a = Math.min(1, P.msg.t * 3); ctx.globalAlpha = a; outlined(P.msg.text, wx + ww / 2, wy + wh * 0.45 - (1.1 - P.msg.t) * 30, 40 * F, P.msg.col); ctx.globalAlpha = 1; }
@@ -1189,7 +1268,7 @@
     if (!G.overlay && !G.adPause && G.mode === 'prep') { // 준비 중 키: 1 떡볶이, 2 어묵, 3 호떡, 스페이스/엔터 장사 시작
       if (e.repeat) return;
       if (k === ' ' || k === 'enter') endPrep();
-      else if (k >= '1' && k <= '3') { const j = prepJobs()[+k - 1]; if (j) { G.prep.job = j; prepUnit(j, false); } } // PC: 숫자 키로 한 개씩
+      else if (k >= '1' && k <= '4') { const j = prepJobs()[+k - 1]; if (j) { G.prep.job = j; prepUnit(j, false); } } // PC: 숫자 키로 한 개씩
       return;
     }
     if (G.overlay || G.adPause || G.mode !== 'play') { G.keys.l = G.keys.r = false; return; }
