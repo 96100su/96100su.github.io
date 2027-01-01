@@ -234,7 +234,7 @@
         }
       }
       // 다 익은 걸 오래 두면 타요 (첫 스테이지는 안 타요)
-      if (st.stock > 0 && !B.menus[m].self && !G.cfg.easy && !st.touched) { // 하나라도 집어 가면 남은 건 따뜻하게 보관돼요
+      if (st.stock > 0 && B.menus[m].burn && !G.cfg.easy && !st.touched) { // 하나라도 집어 가면 남은 건 따뜻하게 보관돼요
         if (!G.coach) st.readyT += dt;
         const was = st.readyT - dt;
         if (was <= B.burnTime - 3 && st.readyT > B.burnTime - 3) { SFX.warn(); buzz(70); }
@@ -333,7 +333,11 @@
     if (a.k !== 'seat') {
       // 다음에 누른 게 이 음식을 기다리는 손님이면, 다 익을 때까지 기다렸다 들고 가요
       const nx = o.queue[0], seatC = nx && nx.k === 'seat' && G.seats[nx.i].c;
-      const canWait = !nx || (seatC && needs(seatC, a.m));
+      // 사장님이 혼자 집어 가지 않게: 손님을 이어서 눌렀거나, 이미 굽는 중인 걸 눌렀을 때만 기다렸다 들어요
+      // 호떡(타는 메뉴)은 뒤집기·집기 모두 직접 눌러야 해요
+      const st0 = G.st[a.m];
+      if (!a.arrived) { a.arrived = true; a.waitOK = st0.cook >= 0 && !st0.flipNeed; }
+      const canWait = !B.menus[a.m].burn && ((seatC && needs(seatC, a.m)) || (!nx && a.waitOK));
       const tp = a.k === 'top' && !a.applied ? a.tp : undefined; a.applied = true;
       const r = stationAct(a.m, canWait, tp);
       if (r === 'wait' && canWait) return;
@@ -372,7 +376,7 @@
         if (c) { G.coach = { kind: 'top', tp, m: B.tops[tp].menu, c, step: 1, t: 0 }; SFX.ding(); return; }
       }
       if (!G.cfg.easy && !S.coached.burn) {
-        const m = G.cfg.menus.find(m2 => !B.menus[m2].self && G.st[m2].stock > 0 && !G.st[m2].touched && G.st[m2].readyT > 1.2);
+        const m = G.cfg.menus.find(m2 => B.menus[m2].burn && G.st[m2].stock > 0 && !G.st[m2].touched && G.st[m2].readyT > 1.2);
         if (m) { G.coach = { kind: 'burn', m, step: 1, t: 0 }; SFX.warn(); }
       }
       return;
@@ -668,7 +672,7 @@
       const st = G.st[m];
       let cx = L.sx[m]; const cy = L.sy[m], w = L.sw[m], h = L.sh[m];
       if (G.shake[m]) cx += Math.sin(G.shake[m] * 60) * 6;
-      const burning = st.stock > 0 && !B.menus[m].self && !G.cfg.easy && !st.touched && st.readyT > B.burnTime - 3;
+      const burning = st.stock > 0 && B.menus[m].burn && !G.cfg.easy && !st.touched && st.readyT > B.burnTime - 3;
       if (st.stock > 0 && !B.menus[m].self) {
         const a = 0.35 + Math.sin(t * (burning ? 14 : 6)) * 0.15, g = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.6), col = burning ? '255,110,60' : '255,210,110';
         g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
@@ -691,7 +695,7 @@
       txt(mName(m) + '  ' + B.menus[m].price, cx - 8, labY + 1, 17 * F * 0.85, '#fff6e6', 'center', 110);
       ART.coin(ctx, cx + 56, labY, 8);
       if (st.tp && (st.cook >= 0 || st.stock > 0)) ART.topping(ctx, st.tp, cx - w * 0.36, cy + h * 0.16, 1.35 * F * 0.85);
-      const fresh = st.stock > 0 && !B.menus[m].self && !G.cfg.easy && !st.touched;
+      const fresh = st.stock > 0 && B.menus[m].burn && !G.cfg.easy && !st.touched;
       if (fresh) { // 다 익은 음식: 솥 위 큰 고리가 줄어들어요. 다 줄면 타요
         const left = Math.max(0, 1 - st.readyT / B.burnTime), col = left > 0.55 ? '#5fd37a' : left > 0.3 ? '#ffc94a' : '#ff5a4a';
         const R = 32 * F, rx = cx + w * 0.34 + (burning ? Math.sin(t * 40) * 3 : 0), ry = cy - h * 0.5 - R * 0.6 - (burning ? 0 : Math.abs(Math.sin(t * 4)) * 4); // 사장님 얼굴을 안 가리게 솥 오른쪽 위
